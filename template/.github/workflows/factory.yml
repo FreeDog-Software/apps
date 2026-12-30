@@ -1,0 +1,21 @@
+name: Factory
+run-name: "#${{ github.event.issue.number }} ${{ github.event.issue.title }}"
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  build:
+    # Nothing runs until the repo's owner adds the label.
+    if: github.event.label.name == 'accepted' && github.actor == github.repository_owner
+    uses: kmz42/apps/.github/workflows/build.yml@main
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      copilot-requests: write
+    with:
+      issue: ${{ github.event.issue.number }}
+      # Private: your own Mac. Public: GitHub's Macs, so strangers' pull requests never reach yours.
+      runner: ${{ github.event.repository.private && '["self-hosted","ios-factory"]' || '"xcode-27"' }}

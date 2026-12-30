@@ -1,0 +1,29 @@
+name: Release
+
+# Only runs when you press the button.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number, such as 1.2.0
+        required: true
+
+jobs:
+  release:
+    if: github.actor == github.repository_owner
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted","ios-factory"]' || '"xcode-27"') }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check
+        run: scripts/verify
+      # Uploading to TestFlight and the App Store goes here once there's an Apple Developer membership.
+      - name: Tag and write release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

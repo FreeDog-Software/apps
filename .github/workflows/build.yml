@@ -1,0 +1,62 @@
+name: Build an accepted issue
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        type: number
+        required: true
+      runner:
+        description: Runner label or list of labels, as JSON
+        type: string
+        required: true
+      builder-model:
+        type: string
+        default: claude-opus-5.6
+      reviewer-model:
+        description: A different model, so mistakes are less likely to be shared
+        type: string
+        default: gpt-6.3-astra
+
+jobs:
+  build:
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      copilot-requests: write
+    steps:
+      - name: Get the app
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: app
+      - name: Get the factory
+        uses: actions/checkout@v6
+        with:
+          repository: kmz42/apps
+          ref: main
+          persist-credentials: false
+          path: factory
+      - name: Build, check, review and merge
+        working-directory: app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          BUILDER_MODEL: ${{ inputs.builder-model }}
+          REVIEWER_MODEL: ${{ inputs.reviewer-model }}
+          MAIN_BRANCH: ${{ github.event.repository.default_branch }}
+          DERIVED_DATA: ${{ runner.temp }}/derived-data
+        run: python3 -u ../factory/pipeline/pipeline.py
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: screenshots
+          path: app/build/screenshots
+          if-no-files-found: ignore
+          retention-days: 14

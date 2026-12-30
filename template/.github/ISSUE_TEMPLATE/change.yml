@@ -1,0 +1,14 @@
+name: Feature or bug
+description: One change to the app. Nothing is built until the owner adds the "accepted" label.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should change?
+      description: For a bug, say what happens now and what should happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How will we know it works?
