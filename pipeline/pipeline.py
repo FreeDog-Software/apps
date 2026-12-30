@@ -30,10 +30,12 @@ MAIN = os.environ.get("MAIN_BRANCH", "main")
 
 scratch = pathlib.Path(tempfile.mkdtemp(prefix="factory-", dir=os.environ.get("RUNNER_TEMP")))
 
-# The agent and the app's own scripts run without the Mac owner's git or GitHub logins.
+# Signs the agent and the app's scripts out of git and gh. On macOS gh falls back to the keychain, and only a token in
+# the environment stops that. This prevents accidents; it isn't a wall, because they run as the Mac's own user.
 isolated = {k: v for k, v in os.environ.items() if k not in ("GITHUB_TOKEN", "GH_TOKEN", "COPILOT_GITHUB_TOKEN")}
 isolated.update(
     GH_CONFIG_DIR=str(scratch / "gh"),
+    GH_TOKEN="signed-out",
     COPILOT_HOME=str(scratch / "copilot"),
     GIT_CONFIG_GLOBAL="/dev/null",
     GIT_CONFIG_NOSYSTEM="1",
@@ -80,12 +82,14 @@ def copilot(prompt: str, model: str, *permissions: str) -> str:
     """Runs Copilot, shows its output in the log, and returns it."""
     command = [
         "npx", "--yes", "@github/copilot@latest", "-p", prompt, "--model", model, "--silent", "--no-ask-user",
-        "--no-auto-update", "--max-ai-credits", CREDITS, "--secret-env-vars=GITHUB_TOKEN", *permissions,
+        "--no-auto-update", "--max-ai-credits", CREDITS, *permissions, "--secret-env-vars", "COPILOT_GITHUB_TOKEN",
     ]
     process = subprocess.Popen(
-        command, env={**isolated, "GITHUB_TOKEN": TOKEN}, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        command, env={**isolated, "COPILOT_GITHUB_TOKEN": TOKEN}, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT)
     lines = []
     for line in process.stdout:
+        line = line.replace(TOKEN, "[hidden]")
         print(line, end="", flush=True)
         lines.append(line)
     if process.wait():
@@ -132,7 +136,8 @@ def review(request: str) -> dict:
     try:
         verdict = json.loads(found[-1])
         return {"approve": verdict["approve"] is True, "summary": str(verdict["summary"]),
-                "findings": [str(f) for f in verdict.get("findings", [])]}
+                "findings": [": ".join(map(str, f.values())) if isinstance(f, dict) else str(f)
+                             for f in verdict.get("findings", [])]}
     except (IndexError, KeyError, ValueError):
         raise NeedsYou("The reviewing model didn't give a readable verdict.")
 

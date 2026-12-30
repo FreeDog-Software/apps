@@ -21,4 +21,4 @@ End with exactly one line in this form, as valid JSON on a single line:
 
 VERDICT: {"approve": true, "summary": "What changed, in one to three plain sentences for the app's owner.", "findings": []}
 
-If you reject, set "approve" to false and list each problem in "findings" with the file, what goes wrong and when.
+If you reject, set "approve" to false. Each finding is one plain string with the file, what goes wrong and when.
