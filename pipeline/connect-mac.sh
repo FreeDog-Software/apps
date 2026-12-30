@@ -9,6 +9,12 @@ if [ "$(gh repo view "$repo" --json visibility --jq .visibility)" = PUBLIC ]; th
   exit 1
 fi
 
+# The runner keeps the PATH it's set up with. A plain one avoids picking up tools bundled inside other apps.
+export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+for tool in git node npx gh python3 xcodegen xcodebuild; do
+  command -v "$tool" >/dev/null || { echo "Install $tool first." >&2; exit 1; }
+done
+
 folder="$HOME/actions-runner/${repo#*/}"
 if [ -e "$folder/.runner" ]; then
   echo "This Mac is already connected to $repo ($folder)."
