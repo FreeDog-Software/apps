@@ -10,7 +10,8 @@ The apps have one idea in common: clean, no ads, clear by default, and deeply cu
 2. The owner adds the `accepted` label. Nothing runs before that.
 3. Copilot builds it on a Mac and runs the app's checks.
 4. A second model from a different company reviews the change. Problems go back to be fixed, up to four rounds.
-5. It merges and closes the issue. If it gets stuck, it explains why and adds `needs-you`.
+   Rare edge cases don't block it, and are listed on the issue instead.
+5. It merges and closes the issue. If it gets stuck, it explains why, saves the work to a branch and adds `needs-you`.
 6. The owner decides when to release.
 
 One Mac works on one issue at a time. The rest wait in line.

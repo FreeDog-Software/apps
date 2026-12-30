@@ -126,18 +126,26 @@ def verify() -> str | None:
     return None if code == 0 else text[-12000:]
 
 
-def review(request: str) -> dict:
+def bullets(items: list[str]) -> str:
+    return "\n".join(f"- {item}" for item in items)
+
+
+def review(request: str, earlier: list[str]) -> dict:
     say("Second model reviewing")
     git("add", "--all")
     text = copilot(
-        prompt("review", request=request, base=git("merge-base", "HEAD", f"origin/{MAIN}")), REVIEWER,
+        prompt("review", request=request, base=git("merge-base", "HEAD", f"origin/{MAIN}"),
+               earlier=bullets(earlier) or "Nothing yet. This is the first round."), REVIEWER,
         "--allow-tool=shell(git:*)", "--allow-tool=read", "--deny-tool=write")
     found = re.findall(r"^VERDICT:\s*(\{.*\})\s*$", text, re.MULTILINE)
     try:
         verdict = json.loads(found[-1])
+
+        def texts(key: str) -> list[str]:
+            return [": ".join(map(str, f.values())) if isinstance(f, dict) else str(f) for f in verdict.get(key, [])]
+
         return {"approve": verdict["approve"] is True, "summary": str(verdict["summary"]),
-                "findings": [": ".join(map(str, f.values())) if isinstance(f, dict) else str(f)
-                             for f in verdict.get("findings", [])]}
+                "findings": texts("findings"), "notes": texts("notes")}
     except (IndexError, KeyError, ValueError):
         raise NeedsYou("The reviewing model didn't give a readable verdict.")
 
@@ -167,9 +175,27 @@ def publish(title: str, verdict: dict) -> None:
     git_remote("push", "--quiet", "--force", "origin", f"HEAD:refs/heads/{BRANCH}")
     url = gh("pr", "create", "--base", MAIN, "--head", BRANCH, "--title", title, "--body-file", "-", stdin=body)
     gh("pr", "merge", url, "--squash", "--delete-branch", "--subject", title, "--body", message.split("\n\n", 1)[1])
-    gh("issue", "comment", ISSUE, "--body-file", "-", stdin=f"Built and merged in {url}.\n\n{verdict['summary']}")
+    comment = f"Built and merged in {url}.\n\n{verdict['summary']}"
+    if verdict["notes"]:
+        comment += "\n\nThe reviewer also noticed these. They didn't seem worth holding it up for:\n\n" + bullets(verdict["notes"])
+    gh("issue", "comment", ISSUE, "--body-file", "-", stdin=comment)
     if json.loads(gh("issue", "view", ISSUE, "--json", "state"))["state"] != "CLOSED":
         gh("issue", "close", ISSUE)
+
+
+def keep_work() -> str:
+    """Saves unfinished work to a branch, so getting stuck doesn't throw it away."""
+    try:
+        if changed_files():
+            git("commit", "--quiet", "--message", f"Unfinished work on #{ISSUE}")
+        if git("rev-parse", "HEAD") == git("rev-parse", f"origin/{MAIN}"):
+            return ""
+        git_remote("push", "--quiet", "--force", "origin", f"HEAD:refs/heads/{BRANCH}")
+        server = os.environ["GITHUB_SERVER_URL"]
+        return f"The work so far is on [`{BRANCH}`]({server}/{REPO}/compare/{MAIN}...{BRANCH}).\n\n"
+    except Exception as error:
+        print(f"Couldn't save the work: {error}", flush=True)
+        return ""
 
 
 def build() -> None:
@@ -181,6 +207,7 @@ def build() -> None:
     if not changed_files():
         raise NeedsYou("Copilot finished without changing anything. The issue may already be done, or need more detail.")
 
+    earlier: list[str] = []
     for round_number in range(1, ROUNDS + 1):
         blocked = [f for f in changed_files() if f.startswith(".github/workflows/")]
         if blocked:
@@ -190,11 +217,12 @@ def build() -> None:
         if failure:
             problem = "`scripts/verify` failed. The end of its output:\n\n```\n" + failure + "\n```"
         else:
-            verdict = review(request)
+            verdict = review(request, earlier)
             if verdict["approve"]:
                 publish(title, verdict)
                 return
-            problem = "The reviewer found problems:\n\n" + "\n".join(f"- {f}" for f in verdict["findings"])
+            earlier += verdict["findings"]
+            problem = "The reviewer found problems:\n\n" + bullets(verdict["findings"])
 
         if round_number == ROUNDS:
             raise NeedsYou(f"Still not right after {ROUNDS} rounds.\n\n{problem[-3000:]}")
@@ -215,7 +243,7 @@ def main() -> int:
         say(reason)
         gh("issue", "edit", ISSUE, "--add-label", "needs-you", "--remove-label", "accepted")
         gh("issue", "comment", ISSUE, "--body-file", "-", stdin=(
-            f"I couldn't finish this.\n\n{reason}\n\n[Full log]({RUN_URL})\n\n"
+            f"I couldn't finish this.\n\n{reason}\n\n{keep_work()}[Full log]({RUN_URL})\n\n"
             "To try again, comment with anything that would help, then add the `accepted` label."))
         return 1
     finally:
