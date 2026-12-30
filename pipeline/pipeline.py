@@ -203,6 +203,8 @@ def build() -> None:
 
 
 def main() -> int:
+    # A Mac left alone would sleep partway through. This stops when the pipeline does.
+    subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     gh("issue", "edit", ISSUE, "--add-label", "building", "--remove-label", "needs-you")
     gh("issue", "comment", ISSUE, "--body", f"Building this now. [Follow along]({RUN_URL})")
     try:
