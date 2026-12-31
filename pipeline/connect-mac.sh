@@ -1,49 +1,57 @@
 #!/bin/bash
-# Connects this Mac to a private app repo, so its builds run here for free.
-# Usage: pipeline/connect-mac.sh owner/repo [--with-login]
+# Connects this Mac to the organization, so every private app can build on it for free.
+# Usage: pipeline/connect-mac.sh [how many apps can build at once, 3 if left out]
 #
-# --with-login lets the repo's jobs use this Mac's own `gh` login. Only the repo that makes other repos needs that.
-# Without it, macOS keeps the login out of the runner's reach.
+# Also adds one separate runner for the factory repo. It can use this Mac's own `gh` login, which it needs to make repos.
+# macOS keeps that login out of reach of the runners that build apps. Needs `gh` to be signed in with admin:org.
 set -euo pipefail
-repo=${1:?Usage: connect-mac.sh owner/repo}
-
-if [ "$(gh repo view "$repo" --json visibility --jq .visibility)" = PUBLIC ]; then
-  echo "$repo is public. Anyone could run code on this Mac through a pull request, so it uses GitHub's Macs instead." >&2
-  exit 1
-fi
+org=FreeDog-Software
+slots=${1:-3}
 
 # The runner keeps the PATH it's set up with. A plain one avoids picking up tools bundled inside other apps.
 export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 for tool in git node npx gh python3 xcodegen xcodebuild; do
   command -v "$tool" >/dev/null || { echo "Install $tool first." >&2; exit 1; }
 done
-
-"$(dirname "$0")/install-watchdog.sh"
-
-folder="$HOME/actions-runner/${repo#*/}"
-if [ -e "$folder/.runner" ]; then
-  echo "This Mac is already connected to $repo ($folder)."
-  exit 0
-fi
-mkdir -p "$folder"
-cd "$folder"
+cd "$(dirname "$0")"
+./install-watchdog.sh
 
 version=$(gh api repos/actions/runner/releases/latest --jq '.tag_name | ltrimstr("v")')
 file="actions-runner-osx-arm64-$version.tar.gz"
 expected=$(gh api repos/actions/runner/releases/latest --jq .body |
   sed -n 's/.*BEGIN SHA osx-arm64 -->\([a-f0-9]\{64\}\).*/\1/p')
-curl -fsSL -o "$file" "https://github.com/actions/runner/releases/download/v$version/$file"
-echo "$expected  $file" | shasum -a 256 --check --quiet
-tar xzf "$file"
-rm "$file"
+download=$(mktemp -d)
+trap 'rm -rf "$download"' EXIT
 
-token=$(gh api --method POST "repos/$repo/actions/runners/registration-token" --jq .token)
-unset GH_TOKEN GITHUB_TOKEN
-./config.sh --unattended --url "https://github.com/$repo" --token "$token" --labels ios-factory --name "$(scutil --get LocalHostName)"
-./svc.sh install
-if [ "${2:-}" = --with-login ]; then
-  # Its own security session is what hides the keychain from the runner.
-  /usr/libexec/PlistBuddy -c "Delete :SessionCreate" "$(cat .service)"
-fi
-./svc.sh start
-echo "Connected. Builds wait in line while this Mac is asleep."
+# add <folder> <orgs/x or repos/x/y> <label> [login]
+add() {
+  local folder="$HOME/actions-runner/$1" target=$2 label=$3 token
+  if [ -e "$folder/.runner" ]; then
+    echo "$1 is already connected."
+    return
+  fi
+  if [ ! -e "$download/$file" ]; then
+    curl -fsSL -o "$download/$file" "https://github.com/actions/runner/releases/download/v$version/$file"
+    (cd "$download" && echo "$expected  $file" | shasum -a 256 --check --quiet)
+  fi
+  mkdir -p "$folder"
+  tar xzf "$download/$file" -C "$folder"
+  token=$(gh api --method POST "$target/actions/runners/registration-token" --jq .token)
+  (
+    cd "$folder"
+    unset GH_TOKEN GITHUB_TOKEN
+    ./config.sh --unattended --url "https://github.com/${target#*/}" --token "$token" \
+      --name "$(scutil --get LocalHostName)-$1" --labels "$label"
+    ./svc.sh install
+    if [ "${4:-}" = login ]; then
+      # Its own security session is what hides the keychain from a runner.
+      /usr/libexec/PlistBuddy -c "Delete :SessionCreate" "$(cat .service)"
+    fi
+    ./svc.sh start
+  ) >"$download/log" 2>&1 || { cat "$download/log" >&2; exit 1; }
+  echo "$1 is connected."
+}
+
+for ((i = 1; i <= slots; i++)); do add "apps-$i" "orgs/$org" ios-factory; done
+add factory "repos/$org/factory" factory-login login
+echo "Builds wait in line while this Mac is asleep."

@@ -1,6 +1,7 @@
 # apps
 
-The shared parts of a small factory for making iOS apps with GitHub Actions and Copilot.
+The shared parts of the small factory that makes [FreeDog's](https://github.com/FreeDog-Software) iOS apps, with GitHub
+Actions and Copilot.
 
 The apps have a few ideas in common: do one useful thing well, be free with no ads or subscriptions, need no server, and
 be clear by default but deeply customizable for people who want that.
@@ -15,7 +16,7 @@ be clear by default but deeply customizable for people who want that.
 5. It merges and closes the issue.
 6. The owner decides when to release.
 
-Each app builds one issue at a time. Several apps can build at once, taking turns in the simulator.
+Each app builds one issue at a time. A few apps can build at once on one Mac, taking turns in the simulator.
 
 ## When something goes wrong
 
@@ -41,20 +42,21 @@ an issue again always carries on from the saved work.
 | [`menubar/`](menubar) | A Mac menu bar icon that shows what the factory is doing |
 | [`template/`](template) | The starter app each app repo begins as |
 
-## Adding an app
-
-1. Copy `template/` into a new repo, and fill in the placeholders in `project.yml` and `README.md`: `{{name}}`,
-   `{{tagline}}` and `{{bundle}}`. Write `docs/design.md`.
-2. Push it, then run:
+## Setting up a Mac
 
 ```sh
-pipeline/setup-repo.sh owner/app                 # labels and settings
-pipeline/connect-mac.sh owner/app                # private repos only
-gh repo edit owner/app --add-topic ios-factory   # so the watchdog finds it
+gh auth login --scopes admin:org     # as an owner of the organization
+pipeline/connect-mac.sh              # up to three builds at once
+menubar/install.sh                   # the menu bar icon
 ```
 
-To make an app public or retire it, run `pipeline/disconnect-mac.sh owner/app` first. A public app builds on GitHub's Macs
-instead, without any other change.
+The Mac then builds for every private app in the organization. `pipeline/disconnect-mac.sh` undoes it. Public apps build
+on GitHub's Macs instead, without any change.
+
+## Adding an app
+
+The private `factory` repo does this from an issue. By hand: copy `template/` into a new repo, fill in the placeholders in
+`project.yml` and `README.md`, write `docs/design.md`, push it, then run `pipeline/setup-repo.sh owner/app`.
 
 ## Menu bar icon
 
@@ -63,17 +65,17 @@ menubar/install.sh            # install or update
 menubar/install.sh --remove
 ```
 
-It shows what each app connected to this Mac is doing, what's waiting or stuck, and how long the Mac has spent building.
-It sends a notification when something needs the owner, and can pause an app so it stops taking new builds. Run times come
-from this Mac's own logs. Names come from GitHub through the `gh` command, so sign in to that first. New apps show up by
-themselves.
+It shows what needs the owner, what's building, waiting and finished lately, and how long the Mac has spent building. It
+sends a notification when something needs the owner. Pausing it lets the current builds finish, then stops taking new
+ones. Run times come from this Mac's own logs. The rest comes from GitHub through the `gh` command.
 
 ## Safety
 
-- Only the repo owner's label starts a build. Text from other people is only read once the owner accepts the issue, and
+- Only the owner's label starts a build. Text from other people is only read once the owner accepts the issue, and
   only the owner's comments are included.
 - Private repos build on the owner's Mac. Public repos build on GitHub's, so strangers' pull requests never reach it.
-- The job's token is hidden from the agent's shell, and `git` and `gh` are signed out there. macOS also keeps the owner's
+- Copilot runs on the owner's seat, with a token that can only make Copilot requests.
+- That token and the job's own are hidden from the agent's shell, and `git` and `gh` are signed out there. macOS also keeps the owner's
   saved `gh` login out of an app runner's reach. The agent still runs as the owner's user, so treat this as protection
   against accidents, not a wall.
 - The pipeline can't change workflow files.

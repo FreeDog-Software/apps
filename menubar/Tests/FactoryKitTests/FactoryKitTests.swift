@@ -72,25 +72,25 @@ struct RunnerTests {
         try Data().write(to: worker)
         try FileManager.default.setAttributes([.modificationDate: at("21:12:00")], ofItemAtPath: worker.path)
 
-        let runner = Runner(folder: folder, repo: "a/b", label: "x", log: log)
+        let runner = Runner(folder: folder, owner: "a", label: "x", log: log)
         #expect(runner.jobs(isOn: true).map(\.outcome) == [.running])
         #expect(runner.jobs(isOn: false) == [Job(start: at("21:00:00"), end: at("21:12:00"), outcome: .stopped)])
     }
 }
 
 struct GitHubTests {
-    @Test func sortsRunsIntoCurrentWaitingAndLast() throws {
-        func run(_ title: String, _ status: String, _ conclusion: String) -> String {
-            #"{"displayTitle":"\#(title)","status":"\#(status)","conclusion":"\#(conclusion)","attempt":1,"updatedAt":"2026-12-30T21:00:00Z","url":"https://github.com/a/b/\#(title)"}"#
+    @Test func labelsSayWhatIsHappening() throws {
+        func issue(_ number: Int, _ labels: String...) -> String {
+            let list = labels.map { #"{"name":"\#($0)"}"# }.joined(separator: ",")
+            return #"{"number":\#(number),"title":"T","url":"https://x.y/\#(number)","updatedAt":"2026-12-30T21:0\#(number):00Z","repository":{"name":"app","nameWithOwner":"o/app"},"labels":[\#(list)]}"#
         }
-        // Newest first, as GitHub returns them.
-        let runs: [Run] = try decode("[" + [
-            run("5", "queued", ""), run("4", "queued", ""), run("3", "in_progress", ""), run("2", "completed", "skipped"),
-            run("1", "completed", "failure"),
-        ].joined(separator: ",") + "]")
-        #expect(runs.current?.displayTitle == "3")
-        #expect(runs.waiting.map(\.displayTitle) == ["4", "5"])
-        #expect(runs.lastFinished?.displayTitle == "1")
+        let status = try GitHubStatus(open: decode("[" + [
+            issue(4, "accepted"), issue(3, "accepted", "building"), issue(2, "needs-you"), issue(1, "accepted", "needs-you"),
+        ].joined(separator: ",") + "]"))
+        #expect(status.issues(.building).map(\.number) == [3])
+        #expect(status.issues(.needsYou).map(\.number) == [2])
+        // Oldest first, and a stuck issue that was accepted again is back in line.
+        #expect(status.issues(.waiting).map(\.number) == [1, 4])
     }
 
     @Test func readsWhatTheWatchdogWrites() throws {

@@ -1,11 +1,11 @@
 """Catches builds that can't speak for themselves: ones that never started, or died along with the Mac.
 
-Runs on the Mac every five minutes, set up by install-watchdog.sh. It looks at every accepted issue in every app:
+Runs on the Mac every five minutes, set up by install-watchdog.sh. It looks at every accepted issue in the organization:
 
 - the build broke before it could report back    -> run it again, up to three times in all
 - it's stuck in GitHub's queue with a free Mac  -> queue it again
 - GitHub never noticed the label                -> add the label again
-- this Mac's runner has died                    -> start it again
+- a runner on this Mac has died                -> start it again
 
 When that doesn't help, it adds `needs-you` and has GitHub mention the owner, which reaches their email and phone.
 What it can't fix right now is also written to status.json, which the menu bar app shows and turns into notifications.
@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 HOME = pathlib.Path.home()
 FOLDER = HOME / "Library" / "Application Support" / "ios-factory"
 RUNNERS = HOME / "actions-runner"
+ORG = "FreeDog-Software"
 TRIES = 3
 NEVER_NOTICED = 10  # minutes
 # Counted in checks, not minutes, so time the Mac spends asleep doesn't count as being stuck.
@@ -44,12 +45,32 @@ class Run:
 
 @dataclass
 class Runner:
+    """One runner on this Mac. The ones for apps are shared by the whole organization; the factory repo has its own."""
+    name: str
     label: str
-    installed: bool  # False for a public app, which uses GitHub's Macs
+    serves: str  # The organization, or a single repo.
     paused: bool = False
-    alive: bool = True
     online: bool = True
     busy: bool = False
+
+
+@dataclass
+class Builders:
+    """What could take an app's next build: the runners on this Mac, or GitHub's own Macs for a public app."""
+    paused: bool = False
+    online: bool = True
+    busy: bool = False
+
+
+def builders(repo: str, private: bool, runners: list[Runner], building: bool) -> Builders:
+    """`building` is whether this app already has a build running. Each app builds one issue at a time."""
+    if not private:
+        return Builders(busy=building)
+    serving = [r for r in runners if r.serves == repo] or [r for r in runners if r.serves == ORG]
+    working = [r for r in serving if not r.paused]
+    online = [r for r in working if r.online]
+    return Builders(
+        paused=not working, online=bool(online), busy=building or bool(online) and all(r.busy for r in online))
 
 
 @dataclass
@@ -59,18 +80,18 @@ class Problem:
     url: str
 
 
-def is_stuck(run: Run | None, runner: Runner) -> bool:
+def is_stuck(run: Run | None, on: Builders) -> bool:
     """Waiting, with nothing in its way that would explain it."""
-    return run is not None and run.status not in ("in_progress", "completed") and not runner.busy and not runner.paused
+    return run is not None and run.status not in ("in_progress", "completed") and not on.busy and not on.paused
 
 
-def decide(run: Run | None, runner: Runner, labeled: float, relabeled: int = 0, stuck: int = 0) -> tuple[str, str]:
+def decide(run: Run | None, on: Builders, labeled: float, relabeled: int = 0, stuck: int = 0) -> tuple[str, str]:
     """What to do about one accepted issue: an action, and why.
 
     `labeled` is minutes since it was accepted, `relabeled` how often the label was added again, and `stuck` how many
     checks in a row it has been stuck, including this one.
     """
-    if runner.paused:
+    if on.paused:
         return "wait", ""
     if run is None:
         if labeled < NEVER_NOTICED:
@@ -78,12 +99,12 @@ def decide(run: Run | None, runner: Runner, labeled: float, relabeled: int = 0, 
         if relabeled < TRIES - 1:
             return "relabel", "GitHub never started a build."
         return "give up", f"GitHub didn't start a build, even after adding the label {TRIES} times."
-    if is_stuck(run, runner):
-        if not runner.online:
+    if is_stuck(run, on):
+        if not on.online:
             if stuck == OFFLINE_CHECKS:
-                return "restart", "The runner had lost its connection to GitHub."
+                return "restart", "The runners had lost their connection to GitHub."
             if stuck > OFFLINE_CHECKS * 2:
-                return "warn", "This Mac's runner can't connect to GitHub, so builds are waiting."
+                return "warn", "This Mac's runners can't connect to GitHub, so builds are waiting."
             return "wait", ""
         if stuck < STUCK_CHECKS:
             return "wait", ""
@@ -117,20 +138,33 @@ def minutes_since(stamp: str) -> float:
     return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds() / 60
 
 
-def local_runners() -> dict[str, Runner]:
-    """The runners on this Mac, by repo. Starts any that have died, but leaves paused ones alone."""
-    found = {}
-    for settings in RUNNERS.glob("*/.runner"):
-        repo = json.loads(settings.read_text(encoding="utf-8-sig"))["gitHubUrl"].split("github.com/")[1].strip("/")
+def local_runners() -> list[Runner]:
+    """The runners on this Mac. Starts any that have died, but leaves paused ones alone."""
+    found = []
+    for settings in sorted(RUNNERS.glob("*/.runner")):
+        known = json.loads(settings.read_text(encoding="utf-8-sig"))
         service = pathlib.Path((settings.parent / ".service").read_text().strip())
         label = plistlib.loads(service.read_bytes())["Label"]
         listed = subprocess.run(["launchctl", "list", label], capture_output=True, text=True)
-        runner = Runner(label, installed=True, paused=listed.returncode != 0, alive='"PID"' in listed.stdout)
-        if not runner.paused and not runner.alive:
-            log(f"{repo}: its runner had died, starting it again")
+        runner = Runner(
+            known["agentName"], label, known["gitHubUrl"].split("github.com/")[1].strip("/"),
+            paused=listed.returncode != 0)
+        if not runner.paused and '"PID"' not in listed.stdout:
+            log(f"{runner.name} had died, starting it again")
             restart(runner)
-        found[repo] = runner
+        found.append(runner)
     return found
+
+
+def look_up(runners: list[Runner]) -> None:
+    """Fills in what GitHub sees: whether each runner is connected, and whether it's building."""
+    for serves in {r.serves for r in runners}:
+        path = f"repos/{serves}" if "/" in serves else f"orgs/{serves}"
+        listed = {r["name"]: r for r in ask("api", f"{path}/actions/runners?per_page=100", "--jq", ".runners")}
+        for runner in runners:
+            if runner.serves == serves:
+                seen = listed.get(runner.name, {"status": "offline", "busy": False})
+                runner.online, runner.busy = seen["status"] == "online", seen["busy"]
 
 
 def latest_run(number: int, runs: list[dict], labeled: float) -> Run | None:
@@ -162,7 +196,7 @@ def restart(runner: Runner) -> None:
     command("launchctl", "kickstart", "-k", f"gui/{command('id', '-u')}/{runner.label}")
 
 
-def act(action: str, why: str, repo: str, runner: Runner, issue: dict, run: Run | None) -> None:
+def act(action: str, why: str, repo: str, runners: list[Runner], issue: dict, run: Run | None) -> None:
     number = str(issue["number"])
     if action == "rerun":
         command("gh", "run", "rerun", str(run.id), "--repo", repo)
@@ -174,7 +208,9 @@ def act(action: str, why: str, repo: str, runner: Runner, issue: dict, run: Run 
                 break
         command("gh", "run", "rerun", str(run.id), "--repo", repo)
     elif action == "restart":
-        restart(runner)
+        for runner in runners:
+            if not runner.paused and not runner.online:
+                restart(runner)
     elif action == "relabel":
         command("gh", "issue", "edit", number, "--repo", repo, "--remove-label", "accepted")
         command("gh", "issue", "edit", number, "--repo", repo, "--add-label", "accepted")
@@ -185,19 +221,14 @@ def act(action: str, why: str, repo: str, runner: Runner, issue: dict, run: Run 
         alert(repo, issue["number"], f"{why} To try again, add the `accepted` label.")
 
 
-def check(repo: str, runner: Runner, before: dict, after: dict) -> list[Problem]:
-    issues = ask("issue", "list", "--repo", repo, "--label", "accepted", "--state", "open", "--json", "number,title,url")
-    if not issues:
-        return []
-    if runner.installed:
-        listed = ask("api", f"repos/{repo}/actions/runners", "--jq", ".runners")
-        runner.online = any(r["status"] == "online" for r in listed)
-        runner.busy = any(r["busy"] for r in listed)
+def check(repo: str, issues: list[dict], runners: list[Runner], before: dict, after: dict) -> list[Problem]:
     runs = ask(
-        "run", "list", "--repo", repo, "--event", "issues", "--limit", "50", "--json",
+        "run", "list", "--repo", repo, "--event", "issues", "--limit", "100", "--json",
         "databaseId,displayTitle,status,conclusion,attempt,createdAt,startedAt,updatedAt")
     # GitHub skips the run when another label is added. Those say nothing about the build.
     runs = [r for r in runs if r["conclusion"] != "skipped"]
+    private = ask("repo", "view", repo, "--json", "isPrivate")["isPrivate"]
+    on = builders(repo, private, runners, building=any(r["status"] == "in_progress" for r in runs))
 
     problems = []
     for issue in issues:
@@ -206,14 +237,14 @@ def check(repo: str, runner: Runner, before: dict, after: dict) -> list[Problem]
         run = latest_run(issue["number"], runs, labeled)
         known = before.get(key, {})
         relabeled = known.get("relabeled", 0) if run is None else 0
-        stuck = known.get("stuck", 0) + 1 if is_stuck(run, runner) else 0
-        action, why = decide(run, runner, labeled, relabeled, stuck)
+        stuck = known.get("stuck", 0) + 1 if is_stuck(run, on) else 0
+        action, why = decide(run, on, labeled, relabeled, stuck)
         after[key] = {"relabeled": relabeled + (action == "relabel"), "stuck": 0 if action == "requeue" else stuck}
         if action == "warn":
             problems.append(Problem(key, f"{issue['title']}: {why}", issue["url"]))
         elif action != "wait":
             log(f"{key}: {action}. {why}")
-            act(action, why, repo, runner, issue, run)
+            act(action, why, repo, runners, issue, run)
     return problems
 
 
@@ -224,16 +255,21 @@ def main() -> int:
     after, problems, failed = {}, [], False
 
     runners = local_runners()
+    waiting: dict[str, list[dict]] = {}
     try:
-        owner = command("gh", "api", "user", "--jq", ".login")
-        apps = {r["nameWithOwner"] for r in ask(
-            "repo", "list", owner, "--topic", "ios-factory", "--no-archived", "--limit", "500", "--json", "nameWithOwner")}
-    except (RuntimeError, subprocess.TimeoutExpired) as error:
+        # One search covers every app, however many there are.
+        for issue in ask(
+                "search", "issues", "--owner", ORG, "--label", "accepted", "--state", "open", "--limit", "200", "--json",
+                "number,title,url,repository"):
+            waiting.setdefault(issue["repository"]["nameWithOwner"], []).append(issue)
+        if waiting:
+            look_up(runners)
+    except (RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
         log(f"Can't reach GitHub: {error}")
-        apps, failed = set(), True
-    for repo in sorted(apps | set(runners)) if not failed else []:
+        waiting, failed = {}, True
+    for repo, issues in sorted(waiting.items()):
         try:
-            problems += check(repo, runners.get(repo, Runner("", installed=False)), before, after)
+            problems += check(repo, issues, runners, before, after)
         except (RuntimeError, subprocess.TimeoutExpired, KeyError, ValueError) as error:
             log(f"{repo}: {error}")
             failed = True

@@ -12,7 +12,7 @@ on:
 
 jobs:
   alert:
-    if: github.actor == github.repository_owner
+    if: github.actor == 'kmz42'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -22,4 +22,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
           MESSAGE: ${{ inputs.message }}
-        run: gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@$GITHUB_REPOSITORY_OWNER $MESSAGE"
+        run: gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@kmz42 $MESSAGE"

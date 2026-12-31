@@ -35,7 +35,7 @@ final class FactoryStatusApp: NSObject, NSApplicationDelegate, NSPopoverDelegate
         if popover.isShown { return popover.performClose(nil) }
         // Pressing the icon while the panel is open can close it before this runs. Don't open it straight back up.
         if Date.now.timeIntervalSince(closedAt) < 0.3 { return }
-        monitor.askGitHub(everything: true)
+        monitor.askGitHub()
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
@@ -61,13 +61,14 @@ private struct LivePanel: View {
 
     var body: some View {
         Panel(
-            apps: monitor.apps, problems: monitor.problems, warnings: warnings, now: monitor.now, setOn: monitor.setOn)
+            slots: monitor.slots, gitHub: monitor.gitHub, problems: monitor.problems, warnings: warnings,
+            isPaused: monitor.isPaused, now: monitor.now, setPaused: monitor.setPaused)
     }
 
     private var warnings: [String] {
         var all: [String] = []
-        if let problem = monitor.problem { all.append(problem) }
-        if monitor.gitHubFailed { all.append("Can't reach GitHub, so names and waiting builds may be out of date.") }
+        if monitor.pauseFailed { all.append("Couldn't \(monitor.isPaused ? "pause" : "resume") every runner on this Mac.") }
+        if monitor.gitHubFailed { all.append("Can't reach GitHub, so this list may be out of date.") }
         if monitor.watchdogStopped { all.append("The watchdog isn't running, so stuck builds won't be noticed.") }
         if !monitor.notifier.isAllowed { all.append("Notifications are off. Turn them on in System Settings to hear about stuck builds.") }
         return all

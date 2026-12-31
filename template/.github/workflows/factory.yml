@@ -7,14 +7,19 @@ on:
 
 jobs:
   build:
-    # Nothing runs until the repo's owner adds the label.
-    if: github.event.label.name == 'accepted' && github.actor == github.repository_owner
-    uses: kmz42/apps/.github/workflows/build.yml@main
+    # Nothing runs until the owner adds the label.
+    if: github.event.label.name == 'accepted' && github.actor == 'kmz42'
+    # One issue at a time in each app. The rest wait in line.
+    concurrency:
+      group: build
+      queue: max
+    uses: FreeDog-Software/apps/.github/workflows/build.yml@main
     permissions:
       contents: write
       issues: write
       pull-requests: write
-      copilot-requests: write
+    secrets:
+      copilot-token: ${{ secrets.COPILOT_TOKEN }}
     with:
       issue: ${{ github.event.issue.number }}
       # Private: your own Mac. Public: GitHub's Macs, so strangers' pull requests never reach yours.
