@@ -14,7 +14,7 @@ The apps have one idea in common: clean, no ads, clear by default, and deeply cu
 5. It merges and closes the issue. If it gets stuck, it explains why, saves the work to a branch and adds `needs-you`.
 6. The owner decides when to release.
 
-One Mac works on one issue at a time. The rest wait in line.
+Each app builds one issue at a time. The rest wait in line.
 
 ## What's here
 
@@ -23,6 +23,7 @@ One Mac works on one issue at a time. The rest wait in line.
 | [`.github/workflows/build.yml`](.github/workflows/build.yml) | The workflow every app calls |
 | [`pipeline/pipeline.py`](pipeline/pipeline.py) | The steps above |
 | [`pipeline/prompts/`](pipeline/prompts) | What the models are told |
+| [`menubar/`](menubar) | A Mac menu bar icon that shows what the factory is doing |
 | [`template/`](template) | Files each app repo starts with |
 
 ## Adding an app
@@ -35,6 +36,17 @@ pipeline/connect-mac.sh owner/app    # private repos only
 
 The app needs a `scripts/verify` that exits with an error if anything is wrong, and saves screenshots to
 `build/screenshots`.
+
+## Menu bar icon
+
+```sh
+menubar/install.sh            # install or update
+menubar/install.sh --remove
+```
+
+It shows whether each app connected to this Mac is building, idle or paused, how long it has been building, and what's
+waiting or stuck. It can also pause an app, so it stops taking new builds. Run times come from this Mac's own logs. Names
+come from GitHub through the `gh` command, so sign in to that first. New apps show up by themselves.
 
 ## Safety
 
