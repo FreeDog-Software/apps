@@ -1,0 +1,38 @@
+#!/bin/bash
+# Runs every check. Screenshots end up in build/screenshots.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "${1:-}" != --app ]; then
+  echo "== Core tests"
+  swift test --package-path Core --quiet
+  # Apps built on the same Mac share a simulator, so their app tests take turns.
+  if command -v lockf >/dev/null; then
+    exec lockf -k "$HOME/Library/Caches/ios-factory.lock" scripts/verify --app
+  fi
+fi
+
+echo "== App"
+mkdir -p build/generated
+xcodegen --quiet
+
+name="Factory iPhone"
+device=$(xcrun simctl list devices available --json | python3 scripts/pick-simulator.py "$name")
+if [ -z "$device" ]; then
+  read -r type runtime < <(xcrun simctl list devicetypes runtimes --json | python3 scripts/pick-simulator.py --new)
+  device=$(xcrun simctl create "$name" "$type" "$runtime")
+fi
+
+rm -rf build/tests.xcresult build/screenshots
+# The time limit stops a hung test from holding up every other app.
+perl -e 'alarm shift; exec @ARGV' 2700 xcodebuild test -quiet \
+  -scheme "$(sed -n 's/^name: *//p' project.yml)" \
+  -destination "id=$device" \
+  -derivedDataPath "${DERIVED_DATA:-build/dd}" \
+  -resultBundlePath build/tests.xcresult \
+  CODE_SIGN_IDENTITY=- 2>&1 | { grep -vE "IDELaunchParameters|IDETestOperations|^$" || true; } \
+  || { xcrun xcresulttool get test-results summary --path build/tests.xcresult --compact 2>/dev/null | head -c 6000; exit 1; }
+
+xcrun xcresulttool export attachments --path build/tests.xcresult --output-path build/screenshots >/dev/null
+python3 scripts/name-screenshots.py build/screenshots
+echo "== All checks passed"
