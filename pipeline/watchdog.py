@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
@@ -31,6 +32,7 @@ NEVER_NOTICED = 10  # minutes
 # Counted in checks, not minutes, so time the Mac spends asleep doesn't count as being stuck.
 STUCK_CHECKS = 6
 OFFLINE_CHECKS = 2
+RENEW_DAYS = 14
 GAVE_UP_QUEUING = 23 * 60  # GitHub cancels a job that has waited 24 hours.
 
 
@@ -188,6 +190,23 @@ def alert(repo: str, number: int, text: str) -> None:
     command("gh", "workflow", "run", "alert.yml", "--repo", repo, "-f", f"issue={number}", "-f", f"message={text}")
 
 
+def expiring_token() -> list[Problem]:
+    """Warns before the Copilot token runs out, since every build would fail from then on."""
+    try:
+        token = command("security", "find-generic-password", "-s", "factory-copilot-token", "-w")
+        request = urllib.request.Request("https://api.github.com/user", headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            expires = (answer.headers.get("github-authentication-token-expiration") or "")[:10]
+        left = (datetime.strptime(expires, "%Y-%m-%d") - datetime.now()).days
+    except (RuntimeError, OSError, ValueError):
+        return []  # Not saved on this Mac, no connection, or it never expires.
+    if left > RENEW_DAYS:
+        return []
+    return [Problem(
+        f"token {expires}", f"The Copilot token expires on {expires}. The factory repo's README says how to renew it.",
+        f"https://github.com/{ORG}/factory#copilot")]
+
+
 def log(text: str) -> None:
     print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}", flush=True)
 
@@ -274,6 +293,7 @@ def main() -> int:
             log(f"{repo}: {error}")
             failed = True
 
+    problems += expiring_token()
     # If GitHub couldn't be reached, nothing was learned, so keep what was known.
     remembered.write_text(json.dumps({**before, **after} if failed else after))
     status = {"checked": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "reachedGitHub": not failed,

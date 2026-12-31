@@ -75,7 +75,7 @@ ones. Run times come from this Mac's own logs. The rest comes from GitHub throug
   only the owner's comments are included.
 - Private repos build on the owner's Mac. Public repos build on GitHub's, so strangers' pull requests never reach it.
 - Copilot runs on the owner's seat, with a token that can only make Copilot requests.
-- That token and the job's own are hidden from the agent's shell, and `git` and `gh` are signed out there. macOS also keeps the owner's
-  saved `gh` login out of an app runner's reach. The agent still runs as the owner's user, so treat this as protection
-  against accidents, not a wall.
+- That token and the job's own are hidden from the agent's shell, and `git` and `gh` are signed out there. macOS also
+  keeps the owner's saved `gh` login out of an app runner's reach. The agent still runs as the owner's user, so treat this
+  as protection against accidents, not a wall.
 - The pipeline can't change workflow files.
