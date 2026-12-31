@@ -53,6 +53,9 @@ pipeline/connect-mac.sh owner/app                # private repos only
 gh repo edit owner/app --add-topic ios-factory   # so the watchdog finds it
 ```
 
+To make an app public or retire it, run `pipeline/disconnect-mac.sh owner/app` first. A public app builds on GitHub's Macs
+instead, without any other change.
+
 ## Menu bar icon
 
 ```sh
