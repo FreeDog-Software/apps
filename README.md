@@ -70,6 +70,7 @@ themselves.
 - Only the repo owner's label starts a build. Text from other people is only read once the owner accepts the issue, and
   only the owner's comments are included.
 - Private repos build on the owner's Mac. Public repos build on GitHub's, so strangers' pull requests never reach it.
-- The job's token is hidden from the agent's shell, and `git` and `gh` are signed out there. This prevents accidents. It
-  isn't a wall: on the owner's Mac, the agent runs as the owner's user.
+- The job's token is hidden from the agent's shell, and `git` and `gh` are signed out there. macOS also keeps the owner's
+  saved `gh` login out of an app runner's reach. The agent still runs as the owner's user, so treat this as protection
+  against accidents, not a wall.
 - The pipeline can't change workflow files.

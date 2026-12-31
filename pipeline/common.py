@@ -21,8 +21,8 @@ TRIES = 3
 
 scratch = pathlib.Path(tempfile.mkdtemp(prefix="factory-", dir=os.environ.get("RUNNER_TEMP")))
 
-# Signs the agent and the app's scripts out of git and gh. On macOS gh falls back to the keychain, and only a token in
-# the environment stops that. This prevents accidents; it isn't a wall, because they run as the Mac's own user.
+# Signs the agent and the app's scripts out of git and gh. On macOS gh can fall back to the keychain, and a token in the
+# environment stops that. This prevents accidents; it isn't a wall, because they run as the Mac's own user.
 isolated = {k: v for k, v in os.environ.items() if k not in ("GITHUB_TOKEN", "GH_TOKEN", "COPILOT_GITHUB_TOKEN")}
 isolated.update(
     GH_CONFIG_DIR=str(scratch / "gh"),
@@ -63,6 +63,8 @@ def keep_trying(action: Callable[[], str]) -> str:
         try:
             return action()
         except RuntimeError as error:
+            if "HTTP 401" in str(error):
+                raise NeedsYou(f"GitHub didn't accept the login, and trying again won't change that.\n\n```\n{error}\n```")
             print(f"{error}\nTrying again in {wait} seconds.", flush=True)
             time.sleep(wait)
     return action()

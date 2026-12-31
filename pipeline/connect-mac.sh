@@ -1,6 +1,9 @@
 #!/bin/bash
 # Connects this Mac to a private app repo, so its builds run here for free.
-# Usage: pipeline/connect-mac.sh owner/repo
+# Usage: pipeline/connect-mac.sh owner/repo [--with-login]
+#
+# --with-login lets the repo's jobs use this Mac's own `gh` login. Only the repo that makes other repos needs that.
+# Without it, macOS keeps the login out of the runner's reach.
 set -euo pipefail
 repo=${1:?Usage: connect-mac.sh owner/repo}
 
@@ -38,5 +41,9 @@ token=$(gh api --method POST "repos/$repo/actions/runners/registration-token" --
 unset GH_TOKEN GITHUB_TOKEN
 ./config.sh --unattended --url "https://github.com/$repo" --token "$token" --labels ios-factory --name "$(scutil --get LocalHostName)"
 ./svc.sh install
+if [ "${2:-}" = --with-login ]; then
+  # Its own security session is what hides the keychain from the runner.
+  /usr/libexec/PlistBuddy -c "Delete :SessionCreate" "$(cat .service)"
+fi
 ./svc.sh start
 echo "Connected. Builds wait in line while this Mac is asleep."
