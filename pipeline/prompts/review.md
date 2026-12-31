@@ -32,4 +32,5 @@ End with exactly one line in this form, as valid JSON on a single line:
 
 VERDICT: {"approve": true, "summary": "What changed, in one to three plain sentences for the app's owner.", "findings": [], "notes": []}
 
+The summary describes the finished change to someone who hasn't seen any review rounds, so don't mention them.
 If you reject, set "approve" to false. Each finding or note is one plain string with the file, what goes wrong and when.
