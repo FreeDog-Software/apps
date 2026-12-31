@@ -1,10 +1,16 @@
-# apps
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/FreeDog-Software/.github/main/profile/FreeDog-Software-dark.png">
+  <img src="https://raw.githubusercontent.com/FreeDog-Software/.github/main/profile/FreeDog-Software.png" width="340" alt="FreeDog Software">
+</picture>
 
-The shared parts of the small factory that makes [FreeDog's](https://github.com/FreeDog-Software) iOS apps, with GitHub
-Actions and Copilot.
+# iOS app starter and build tools
 
-The apps have a few ideas in common: do one useful thing well, be free with no ads or subscriptions, need no server, and
-be clear by default but deeply customizable for people who want that.
+[FreeDog](https://github.com/FreeDog-Software) makes small apps for iPhone and iPad. Each does one useful thing well,
+with no ads, subscriptions or server. The main action is clear from the start, with more control in Settings.
+
+The white Bichon looks up at the one thing each app does. The [starter](template) keeps the same crop, gives each app
+its own symbol and field color, and brings that color into iOS as an adaptive accent.
+See the [brand guide](https://github.com/FreeDog-Software/.github) and [interface guidelines](template/AGENTS.md#freedog-design).
 
 ## How it works
 
@@ -55,8 +61,20 @@ on GitHub's Macs instead, without any change.
 
 ## Adding an app
 
-The private `factory` repo does this from an issue. By hand: copy `template/` into a new repo, fill in the placeholders in
-`project.yml` and `README.md`, write `docs/design.md`, push it, then run `pipeline/setup-repo.sh owner/app`.
+The private `factory` repo does this from an issue. By hand, copy the contents of `template/` into a new repo and fill
+in the placeholders in `project.yml` and `README.md`. In `docs/design.md`, record the app's job, one symbol for that
+job and a field color that distinguishes it from its siblings. Use the exact names in
+[`brand/FreeDog.json`](template/brand/FreeDog.json) (32 symbols, 12 colors).
+
+From the new project root on a Mac, choose the app's pair instead of shipping the starter's Check / Clover example:
+
+```sh
+swift scripts/make-icon.swift --symbol Scanner --color Ocean
+swift scripts/make-icon.swift   # regenerate from brand/icon.json
+```
+
+Commit the recipe, all three icon appearances and `AccentColor` with the app. Push the repo, then run
+`pipeline/setup-repo.sh owner/app` from this checkout.
 
 ## Menu bar icon
 
