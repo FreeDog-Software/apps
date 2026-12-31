@@ -50,6 +50,17 @@ struct JobTests {
     }
 }
 
+extension JobTests {
+    @Test func buildsSideBySideCountOnce() {
+        let jobs = [
+            Job(start: at("20:00:00"), end: at("20:20:00"), outcome: .succeeded),
+            Job(start: at("20:05:00"), end: at("20:10:00"), outcome: .succeeded),
+            Job(start: at("20:15:00"), end: at("20:30:00"), outcome: .failed),
+        ]
+        #expect(jobs.reversed().busyTime(from: at("19:00:00"), to: at("21:00:00")) == 30 * 60)
+    }
+}
+
 struct RunnerTests {
     @Test func aCutOffBuildEndsWhenItLastWroteToItsLog() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -67,19 +78,25 @@ struct RunnerTests {
     }
 }
 
-struct GitHubStatusTests {
+struct GitHubTests {
     @Test func sortsRunsIntoCurrentWaitingAndLast() throws {
         func run(_ title: String, _ status: String, _ conclusion: String) -> String {
-            #"{"displayTitle":"\#(title)","status":"\#(status)","conclusion":"\#(conclusion)","updatedAt":"2026-12-30T21:00:00Z","url":"https://github.com/a/b/\#(title)"}"#
+            #"{"displayTitle":"\#(title)","status":"\#(status)","conclusion":"\#(conclusion)","attempt":1,"updatedAt":"2026-12-30T21:00:00Z","url":"https://github.com/a/b/\#(title)"}"#
         }
         // Newest first, as GitHub returns them.
-        let text = "[" + [
+        let runs: [Run] = try decode("[" + [
             run("5", "queued", ""), run("4", "queued", ""), run("3", "in_progress", ""), run("2", "completed", "skipped"),
             run("1", "completed", "failure"),
-        ].joined(separator: ",") + "]"
-        let status = try GitHubStatus(runs: GitHubStatus.decode(text), needsYou: [])
-        #expect(status.current?.displayTitle == "3")
-        #expect(status.waiting.map(\.displayTitle) == ["4", "5"])
-        #expect(status.last?.displayTitle == "1")
+        ].joined(separator: ",") + "]")
+        #expect(runs.current?.displayTitle == "3")
+        #expect(runs.waiting.map(\.displayTitle) == ["4", "5"])
+        #expect(runs.lastFinished?.displayTitle == "1")
+    }
+
+    @Test func readsWhatTheWatchdogWrites() throws {
+        let status: WatchdogStatus = try decode(
+            #"{"checked":"2026-12-30T21:00:00Z","reachedGitHub":true,"problems":[{"id":"a/b#1","text":"Stuck","url":"https://github.com/a/b/issues/1"}]}"#)
+        #expect(status.problems.map(\.id) == ["a/b#1"])
+        #expect(status.checked == at("21:00:00"))
     }
 }

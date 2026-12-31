@@ -15,6 +15,8 @@ for tool in git node npx gh python3 xcodegen xcodebuild; do
   command -v "$tool" >/dev/null || { echo "Install $tool first." >&2; exit 1; }
 done
 
+"$(dirname "$0")/install-watchdog.sh"
+
 folder="$HOME/actions-runner/${repo#*/}"
 if [ -e "$folder/.runner" ]; then
   echo "This Mac is already connected to $repo ($folder)."
@@ -34,7 +36,7 @@ rm "$file"
 
 token=$(gh api --method POST "repos/$repo/actions/runners/registration-token" --jq .token)
 unset GH_TOKEN GITHUB_TOKEN
-./config.sh --unattended --url "https://github.com/$repo" --token "$token" --labels ios-factory
+./config.sh --unattended --url "https://github.com/$repo" --token "$token" --labels ios-factory --name "$(scutil --get LocalHostName)"
 ./svc.sh install
 ./svc.sh start
 echo "Connected. Builds wait in line while this Mac is asleep."

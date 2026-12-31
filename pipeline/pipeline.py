@@ -13,12 +13,11 @@ import json
 import os
 import pathlib
 import re
-import subprocess
 import sys
 
 from common import (
-    ISSUE, OWNER, REPO, RUN_URL, SERVER, TOKEN, NeedsYou, attend_to_issue, bullets, copilot, fill, gh, gh_once,
-    git, isolated, keep_trying, run, say, scratch)
+    ISSUE, OWNER, REPO, RUN_URL, SERVER, TOKEN, NeedsYou, attend_to_issue, bullets, copilot, fill, gh, gh_once, git,
+    isolated, keep_trying, run, say, watch)
 
 PROMPTS = pathlib.Path(__file__).parent / "prompts"
 BUILDER = os.environ["BUILDER_MODEL"]
@@ -49,17 +48,23 @@ def read_request() -> tuple[str, str]:
 def verify() -> str | None:
     """Runs the app's checks. Returns what went wrong, or None."""
     say("Checking")
-    log = scratch / "verify.log"
-    with log.open("w") as out:
-        code = subprocess.run(["scripts/verify"], env=isolated, stdout=out, stderr=subprocess.STDOUT).returncode
-    text = log.read_text(errors="replace")
-    print(text[-4000:], flush=True)
+    # Long enough to wait for a few other apps' turns in the simulator.
+    code, text = watch(["scripts/verify"], minutes=120, env=isolated)
     return None if code == 0 else text[-12000:]
 
 
 def review(request: str, earlier: list[str]) -> dict:
     say("Second model reviewing")
     git("add", "--all")
+    # It occasionally forgets the verdict line, so ask once more before treating that as a breakdown.
+    return ask_reviewer(request, earlier) or ask_reviewer(request, earlier) or unreadable()
+
+
+def unreadable() -> dict:
+    raise RuntimeError("The reviewing model didn't give a readable verdict.")
+
+
+def ask_reviewer(request: str, earlier: list[str]) -> dict | None:
     text = copilot(
         fill(PROMPTS / "review.md", request=request, base=git("merge-base", "HEAD", f"origin/{MAIN}"),
              earlier=bullets(earlier) or "Nothing yet. This is the first round."), REVIEWER,
@@ -74,7 +79,7 @@ def review(request: str, earlier: list[str]) -> dict:
         return {"approve": verdict["approve"] is True, "summary": str(verdict["summary"]),
                 "findings": texts("findings"), "notes": texts("notes")}
     except (IndexError, KeyError, ValueError):
-        raise NeedsYou("The reviewing model didn't give a readable verdict.")
+        return None
 
 
 def changed_files() -> list[str]:
@@ -115,9 +120,13 @@ def publish(title: str, verdict: dict) -> None:
     comment = f"Built and merged in {url}.\n\n{verdict['summary']}"
     if verdict["notes"]:
         comment += "\n\nThe reviewer also noticed these. They didn't seem worth holding it up for:\n\n" + bullets(verdict["notes"])
-    gh("issue", "comment", ISSUE, "--body-file", "-", stdin=comment)
-    if json.loads(gh("issue", "view", ISSUE, "--json", "state"))["state"] != "CLOSED":
-        gh("issue", "close", ISSUE)
+    try:
+        gh("issue", "comment", ISSUE, "--body-file", "-", stdin=comment)
+        if json.loads(gh("issue", "view", ISSUE, "--json", "state"))["state"] != "CLOSED":
+            gh("issue", "close", ISSUE)
+    except RuntimeError as error:
+        # It's merged, so a breakdown here mustn't set off another build.
+        print(f"Merged, but couldn't update the issue: {error}", flush=True)
 
 
 def keep_work() -> str:
@@ -134,13 +143,23 @@ def keep_work() -> str:
         return ""
 
 
-def resume() -> bool:
-    """Brings back work saved by an earlier try. Starts over if it no longer fits."""
+def find_saved_work() -> str | None:
+    """The commit an earlier try left behind: in this checkout if it was this job, otherwise on GitHub."""
+    here = git("rev-parse", "--verify", "--quiet", f"refs/heads/{BRANCH}", check=False)
+    if here and here != git("rev-parse", f"origin/{MAIN}"):
+        return here
     if not git_remote("ls-remote", "origin", f"refs/heads/{BRANCH}"):
-        return False
+        return None
     git_remote("fetch", "--quiet", "origin", BRANCH)
+    return git("rev-parse", "FETCH_HEAD")
+
+
+def bring_back(work: str | None) -> bool:
+    """Puts saved work in the working tree, on top of the latest main. Starts over if it no longer fits."""
+    if not work:
+        return False
     try:
-        git("merge", "--squash", "--quiet", "FETCH_HEAD")
+        git("merge", "--squash", "--quiet", work)
         return bool(changed_files())
     except RuntimeError:
         git("reset", "--hard", "--quiet", f"origin/{MAIN}")
@@ -149,9 +168,11 @@ def resume() -> bool:
 
 def build() -> None:
     title, request = read_request()
-    git("switch", "--quiet", "--force-create", BRANCH, f"origin/{MAIN}")
+    work = find_saved_work()
+    git_remote("fetch", "--quiet", "origin", f"+refs/heads/{MAIN}:refs/remotes/origin/{MAIN}")
+    git("switch", "--quiet", "--discard-changes", "--force-create", BRANCH, f"origin/{MAIN}")
 
-    resumed = resume()
+    resumed = bring_back(work)
     say("Carrying on from the earlier try" if resumed else "Building")
     earlier_work = (
         "An earlier try is already in the working tree (`git diff HEAD`). It stopped before it could be merged, and may "

@@ -46,12 +46,19 @@ extension [Job] {
         if last?.outcome == .running { self[count - 1].outcome = .stopped }
     }
 
-    /// Time spent building between two moments.
+    /// Time spent building between two moments. Builds that ran side by side only count once.
     public func busyTime(from start: Date, to now: Date) -> TimeInterval {
-        reduce(0) { total, job in
-            let end = job.end ?? (job.outcome == .running ? now : job.start)
-            return total + Swift.max(0, Swift.min(end, now).timeIntervalSince(Swift.max(job.start, start)))
+        var total = 0.0
+        var counted = start
+        for job in sorted(by: { $0.start < $1.start }) {
+            let end = Swift.min(job.end ?? (job.outcome == .running ? now : job.start), now)
+            let begin = Swift.max(job.start, counted)
+            if end > begin {
+                total += end.timeIntervalSince(begin)
+                counted = end
+            }
         }
+        return total
     }
 
     public func count(from start: Date) -> Int {
