@@ -2,7 +2,8 @@
 
 The shared parts of a small factory for making iOS apps with GitHub Actions and Copilot.
 
-The apps have one idea in common: clean, no ads, clear by default, and deeply customizable for people who want that.
+The apps have a few ideas in common: do one useful thing well, be free with no ads or subscriptions, need no server, and
+be clear by default but deeply customizable for people who want that.
 
 ## How it works
 
@@ -11,10 +12,23 @@ The apps have one idea in common: clean, no ads, clear by default, and deeply cu
 3. Copilot builds it on a Mac and runs the app's checks.
 4. A second model from a different company reviews the change. Problems go back to be fixed, up to four rounds.
    Rare edge cases don't block it, and are listed on the issue instead.
-5. It merges and closes the issue. If it gets stuck, it explains why, saves the work to a branch and adds `needs-you`.
+5. It merges and closes the issue.
 6. The owner decides when to release.
 
-Each app builds one issue at a time. The rest wait in line.
+Each app builds one issue at a time. Several apps can build at once, taking turns in the simulator.
+
+## When something goes wrong
+
+- **Every step has a time limit,** so a hung build can't sit there forever.
+- **Breakdowns are retried,** up to three times: Copilot stopping with an error, GitHub not answering, a step running out
+  of time. Each try carries on from the last one's work.
+- **A watchdog on the Mac** checks every five minutes for builds that can't speak for themselves. It reruns ones that
+  died, requeues ones stuck in GitHub's queue, and restarts the runner if that has died.
+- **If that doesn't help, it tells the owner.** The issue gets the `needs-you` label and a comment that mentions them, so
+  it reaches their email and phone. The menu bar app shows a Mac notification too.
+
+A change the reviewer still won't accept after four rounds isn't a breakdown, so it goes straight to the owner. Accepting
+an issue again always carries on from the saved work.
 
 ## What's here
 
@@ -23,19 +37,21 @@ Each app builds one issue at a time. The rest wait in line.
 | [`.github/workflows/build.yml`](.github/workflows/build.yml) | The workflow every app calls |
 | [`pipeline/pipeline.py`](pipeline/pipeline.py) | The steps above |
 | [`pipeline/prompts/`](pipeline/prompts) | What the models are told |
+| [`pipeline/watchdog.py`](pipeline/watchdog.py) | Catches builds that died or never started |
 | [`menubar/`](menubar) | A Mac menu bar icon that shows what the factory is doing |
-| [`template/`](template) | Files each app repo starts with |
+| [`template/`](template) | The starter app each app repo begins as |
 
 ## Adding an app
 
-```sh
-pipeline/setup-repo.sh owner/app     # labels and settings
-cp -R template/. path/to/app         # workflows, issue form, agent instructions
-pipeline/connect-mac.sh owner/app    # private repos only
-```
+1. Copy `template/` into a new repo, and fill in the placeholders in `project.yml` and `README.md`: `{{name}}`,
+   `{{tagline}}` and `{{bundle}}`. Write `docs/design.md`.
+2. Push it, then run:
 
-The app needs a `scripts/verify` that exits with an error if anything is wrong, and saves screenshots to
-`build/screenshots`.
+```sh
+pipeline/setup-repo.sh owner/app                 # labels and settings
+pipeline/connect-mac.sh owner/app                # private repos only
+gh repo edit owner/app --add-topic ios-factory   # so the watchdog finds it
+```
 
 ## Menu bar icon
 
@@ -44,9 +60,10 @@ menubar/install.sh            # install or update
 menubar/install.sh --remove
 ```
 
-It shows whether each app connected to this Mac is building, idle or paused, how long it has been building, and what's
-waiting or stuck. It can also pause an app, so it stops taking new builds. Run times come from this Mac's own logs. Names
-come from GitHub through the `gh` command, so sign in to that first. New apps show up by themselves.
+It shows what each app connected to this Mac is doing, what's waiting or stuck, and how long the Mac has spent building.
+It sends a notification when something needs the owner, and can pause an app so it stops taking new builds. Run times come
+from this Mac's own logs. Names come from GitHub through the `gh` command, so sign in to that first. New apps show up by
+themselves.
 
 ## Safety
 

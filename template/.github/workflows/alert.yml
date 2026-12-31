@@ -1,0 +1,25 @@
+name: Alert
+
+# The watchdog on the Mac uses this to reach the owner. GitHub doesn't notify people about their own comments, so the
+# comment has to come from GitHub Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        required: true
+      message:
+        required: true
+
+jobs:
+  alert:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          MESSAGE: ${{ inputs.message }}
+        run: gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@$GITHUB_REPOSITORY_OWNER $MESSAGE"

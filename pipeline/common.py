@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import os
 import pathlib
+import signal
 import subprocess
 import tempfile
+import threading
 import time
 from typing import Callable
 
@@ -15,6 +17,7 @@ TOKEN = os.environ["GITHUB_TOKEN"]
 SERVER = os.environ["GITHUB_SERVER_URL"]
 RUN_URL = f"{SERVER}/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
 CREDITS = os.environ.get("MAX_CREDITS", "2000")
+TRIES = 3
 
 scratch = pathlib.Path(tempfile.mkdtemp(prefix="factory-", dir=os.environ.get("RUNNER_TEMP")))
 
@@ -36,7 +39,7 @@ isolated.update(
 
 
 class NeedsYou(Exception):
-    """The factory can't finish this on its own."""
+    """Trying again won't help: only the owner can sort this out. Any other error counts as a breakdown, and is retried."""
 
 
 def say(text: str) -> None:
@@ -77,23 +80,43 @@ def git(*args: str, check: bool = True) -> str:
     return run("git", *args, check=check)
 
 
+def watch(command: list[str], minutes: int, env: dict, hide: str | None = None) -> tuple[int, str]:
+    """Runs a long command, showing its output as it goes. Stops it, and everything it started, if it takes too long."""
+    process = subprocess.Popen(
+        command, env=env, text=True, errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        start_new_session=True)
+    timed_out = threading.Event()
+
+    def stop() -> None:
+        timed_out.set()
+        os.killpg(process.pid, signal.SIGKILL)
+
+    timer = threading.Timer(minutes * 60, stop)
+    timer.start()
+    lines = []
+    try:
+        for line in process.stdout:
+            line = line.replace(hide, "[hidden]") if hide else line
+            print(line, end="", flush=True)
+            lines.append(line)
+        code = process.wait()
+    finally:
+        timer.cancel()
+    if timed_out.is_set():
+        raise RuntimeError(f"`{command[0]}` was stopped after {minutes} minutes without finishing.")
+    return code, "".join(lines)
+
+
 def copilot(prompt: str, model: str, *permissions: str) -> str:
     """Runs Copilot, shows its output in the log, and returns it."""
     command = [
         "npx", "--yes", "@github/copilot@latest", "-p", prompt, "--model", model, "--silent", "--no-ask-user",
         "--no-auto-update", "--max-ai-credits", CREDITS, *permissions, "--secret-env-vars", "COPILOT_GITHUB_TOKEN",
     ]
-    process = subprocess.Popen(
-        command, env={**isolated, "COPILOT_GITHUB_TOKEN": TOKEN}, text=True, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT)
-    lines = []
-    for line in process.stdout:
-        line = line.replace(TOKEN, "[hidden]")
-        print(line, end="", flush=True)
-        lines.append(line)
-    if process.wait():
-        raise NeedsYou("Copilot stopped with an error:\n\n```\n" + "".join(lines)[-1500:] + "\n```")
-    return "".join(lines)
+    code, text = watch(command, minutes=90, env={**isolated, "COPILOT_GITHUB_TOKEN": TOKEN}, hide=TOKEN)
+    if code:
+        raise RuntimeError(f"Copilot stopped with an error: {text.strip()[-1500:]}")
+    return text
 
 
 def fill(template: pathlib.Path, **values: str) -> str:
@@ -110,16 +133,28 @@ def attend_to_issue(started: str, work: Callable[[], None], saved: Callable[[], 
     gh("issue", "edit", ISSUE, "--add-label", "building", "--remove-label", "needs-you")
     gh("issue", "comment", ISSUE, "--body", f"{started} [Follow along]({RUN_URL})")
     try:
-        work()
-        return 0
-    except Exception as error:
-        reason = str(error) if isinstance(error, NeedsYou) else (
-            f"Something broke in the factory itself:\n\n```\n{error}\n```")
-        say(reason)
-        gh("issue", "edit", ISSUE, "--add-label", "needs-you", "--remove-label", "accepted")
-        gh("issue", "comment", ISSUE, "--body-file", "-", stdin=(
-            f"I couldn't finish this.\n\n{reason}\n\n{saved()}[Full log]({RUN_URL})\n\n"
-            "To try again, comment with anything that would help, then add the `accepted` label."))
+        for number in range(1, TRIES + 1):
+            try:
+                work()
+                return 0
+            except Exception as error:
+                branch = saved()
+                say(f"Stopped on try {number}: {error}")
+                if isinstance(error, NeedsYou):
+                    reason = str(error)
+                elif number == TRIES:
+                    reason = f"Something in the factory broke {TRIES} times. The last time:\n\n```\n{error}\n```"
+                else:
+                    wait = number * 3
+                    say(f"Trying again in {wait} minutes")
+                    time.sleep(wait * 60)
+                    continue
+                gh("issue", "edit", ISSUE, "--add-label", "needs-you", "--remove-label", "accepted")
+                # The mention is what makes GitHub email the owner or notify their phone.
+                gh("issue", "comment", ISSUE, "--body-file", "-", stdin=(
+                    f"@{OWNER} I couldn't finish this.\n\n{reason}\n\n{branch}[Full log]({RUN_URL})\n\n"
+                    "To try again, comment with anything that would help, then add the `accepted` label."))
+                return 1
         return 1
     finally:
         gh_once("issue", "edit", ISSUE, "--remove-label", "building", check=False)
