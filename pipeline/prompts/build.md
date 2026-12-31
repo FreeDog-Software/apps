@@ -4,6 +4,7 @@ Build what this request asks for, in this repository.
 {{request}}
 </request>
 
+{{earlier_work}}
 Read `AGENTS.md` first, then `docs/design.md`, then the code you're about to change.
 
 - Do the whole request and nothing else. Where it leaves a choice open, pick what fits the design doc best.
