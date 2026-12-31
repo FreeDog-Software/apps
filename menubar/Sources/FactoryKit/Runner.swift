@@ -1,18 +1,18 @@
 import Foundation
 
-/// A GitHub Actions runner installed on this Mac. Each private app has its own.
+/// A GitHub Actions runner installed on this Mac. Each one builds one thing at a time.
 public struct Runner: Identifiable, Equatable, Sendable {
     public var folder: URL
-    public var repo: String
+    /// The organization it builds for.
+    public var owner: String
     public var label: String
     public var log: URL
 
-    public var id: String { repo }
-    public var name: String { repo.split(separator: "/").last.map(String.init) ?? repo }
+    public var id: String { label }
 
-    public init(folder: URL, repo: String, label: String, log: URL) {
+    public init(folder: URL, owner: String, label: String, log: URL) {
         self.folder = folder
-        self.repo = repo
+        self.owner = owner
         self.label = label
         self.log = log
     }
@@ -22,7 +22,7 @@ public struct Runner: Identifiable, Equatable, Sendable {
         in folder: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "actions-runner")
     ) -> [Runner] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return folders.compactMap(Runner.init(folder:)).sorted { $0.repo < $1.repo }
+        return folders.compactMap(Runner.init(folder:)).sorted { $0.label < $1.label }
     }
 
     init?(folder: URL) {
@@ -37,7 +37,7 @@ public struct Runner: Identifiable, Equatable, Sendable {
             let service = try? PropertyListDecoder().decode(Service.self, from: plist)
         else { return nil }
         self.init(
-            folder: folder, repo: settings.gitHubUrl.path().trimmingCharacters(in: ["/"]), label: service.Label,
+            folder: folder, owner: settings.gitHubUrl.pathComponents.dropFirst().first ?? "", label: service.Label,
             log: URL(filePath: service.StandardOutPath))
     }
 

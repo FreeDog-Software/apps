@@ -11,9 +11,11 @@ import time
 from typing import Callable
 
 REPO = os.environ["GITHUB_REPOSITORY"]
-OWNER = REPO.split("/")[0]
+ORG = REPO.split("/")[0]
+OWNER = os.environ["FACTORY_OWNER"]
 ISSUE = os.environ["ISSUE"]
 TOKEN = os.environ["GITHUB_TOKEN"]
+COPILOT_TOKEN = os.environ["COPILOT_TOKEN"]
 SERVER = os.environ["GITHUB_SERVER_URL"]
 RUN_URL = f"{SERVER}/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
 CREDITS = os.environ.get("MAX_CREDITS", "2000")
@@ -23,7 +25,8 @@ scratch = pathlib.Path(tempfile.mkdtemp(prefix="factory-", dir=os.environ.get("R
 
 # Signs the agent and the app's scripts out of git and gh. On macOS gh can fall back to the keychain, and a token in the
 # environment stops that. This prevents accidents; it isn't a wall, because they run as the Mac's own user.
-isolated = {k: v for k, v in os.environ.items() if k not in ("GITHUB_TOKEN", "GH_TOKEN", "COPILOT_GITHUB_TOKEN")}
+SECRETS = ("GITHUB_TOKEN", "GH_TOKEN", "COPILOT_TOKEN", "COPILOT_GITHUB_TOKEN")
+isolated = {k: v for k, v in os.environ.items() if k not in SECRETS}
 isolated.update(
     GH_CONFIG_DIR=str(scratch / "gh"),
     GH_TOKEN="signed-out",
@@ -115,7 +118,7 @@ def copilot(prompt: str, model: str, *permissions: str) -> str:
         "npx", "--yes", "@github/copilot@latest", "-p", prompt, "--model", model, "--silent", "--no-ask-user",
         "--no-auto-update", "--max-ai-credits", CREDITS, *permissions, "--secret-env-vars", "COPILOT_GITHUB_TOKEN",
     ]
-    code, text = watch(command, minutes=90, env={**isolated, "COPILOT_GITHUB_TOKEN": TOKEN}, hide=TOKEN)
+    code, text = watch(command, minutes=90, env={**isolated, "COPILOT_GITHUB_TOKEN": COPILOT_TOKEN}, hide=COPILOT_TOKEN)
     if code:
         raise RuntimeError(f"Copilot stopped with an error: {text.strip()[-1500:]}")
     return text

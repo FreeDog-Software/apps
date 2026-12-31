@@ -1,6 +1,6 @@
 name: App
 options:
-  bundleIdPrefix: dev.kmz42
+  bundleIdPrefix: software.freedog
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true

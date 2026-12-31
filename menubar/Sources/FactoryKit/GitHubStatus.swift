@@ -1,44 +1,54 @@
 import Foundation
 
-/// One build, as GitHub sees it.
-public struct Run: Decodable, Equatable, Sendable {
-    public var displayTitle: String
-    public var status: String
-    public var conclusion: String?
-    public var attempt: Int
-    public var updatedAt: Date
-    public var url: URL
-
-    /// Asks through the `gh` command, which keeps the login to itself.
-    public static func all(in repo: String) throws -> [Run] {
-        try decode(run(
-            "/usr/bin/env", "gh", "run", "list", "--repo", repo, "--event", "issues", "--limit", "30",
-            "--json", "displayTitle,status,conclusion,attempt,updatedAt,url"))
-    }
-}
-
-extension [Run] {
-    public var current: Run? { first { $0.status == "in_progress" } }
-    public var waiting: [Run] { filter { !["in_progress", "completed"].contains($0.status) }.reversed() }
-    public var lastFinished: Run? {
-        first { $0.status == "completed" && !["skipped", "cancelled"].contains($0.conclusion) }
-    }
-}
-
-/// An issue the factory couldn't finish.
-public struct StuckIssue: Decodable, Equatable, Sendable {
-    public struct Repository: Decodable, Equatable, Sendable { public var nameWithOwner: String }
+/// An accepted issue, anywhere in the organization.
+public struct Issue: Decodable, Equatable, Sendable, Identifiable {
+    public struct Repository: Decodable, Equatable, Sendable { public var name: String }
+    public struct Label: Decodable, Equatable, Sendable { public var name: String }
 
     public var number: Int
     public var title: String
     public var url: URL
+    public var updatedAt: Date
     public var repository: Repository
+    public var labels: [Label]
 
-    /// One search covers every app, however many there are.
-    public static func all(ownedBy owner: String) throws -> [StuckIssue] {
-        try decode(run(
-            "/usr/bin/env", "gh", "search", "issues", "--owner", owner, "--label", "needs-you", "--state", "open",
-            "--limit", "50", "--json", "number,title,url,repository"))
+    public var id: URL { url }
+    public var app: String { repository.name }
+
+    public enum State: Sendable { case needsYou, building, waiting }
+
+    /// Accepting a stuck issue again puts it back in line, even before the old label is gone.
+    public var state: State {
+        let names = labels.map(\.name)
+        if names.contains("building") { return .building }
+        return names.contains("accepted") ? .waiting : .needsYou
+    }
+}
+
+/// What GitHub knows. Two searches cover every app, however many there are.
+public struct GitHubStatus: Equatable, Sendable {
+    public var open: [Issue]
+    public var finished: [Issue]
+
+    public init(open: [Issue] = [], finished: [Issue] = []) {
+        self.open = open
+        self.finished = finished
+    }
+
+    public func issues(_ state: Issue.State) -> [Issue] {
+        open.filter { $0.state == state }.sorted { $0.updatedAt < $1.updatedAt }
+    }
+
+    /// Asks through the `gh` command, which keeps the login to itself.
+    public static func fetch(owner: String) throws -> GitHubStatus {
+        let fields = "number,title,url,updatedAt,repository,labels"
+        return try GitHubStatus(
+            open: decode(run(
+                "/usr/bin/env", "gh", "search", "issues", "--owner", owner, "--state", "open", "--limit", "200",
+                "--json", fields, "--", "label:accepted,needs-you,building")),
+            finished: decode(run(
+                "/usr/bin/env", "gh", "search", "issues", "--owner", owner, "--state", "closed", "--label", "accepted",
+                "--sort", "updated", "--limit", "3", "--json", fields)))
     }
 }
 

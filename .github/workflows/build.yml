@@ -18,6 +18,15 @@ on:
         type: string
         default: gpt-6.3-astra
 
+    secrets:
+      copilot-token:
+        description: The owner's Copilot-only token. An organization's own token would need its own Copilot plan.
+        required: true
+
+env:
+  # The person who accepts issues and hears about problems. The repos belong to an organization, which is nobody.
+  FACTORY_OWNER: kmz42
+
 jobs:
   build:
     runs-on: ${{ fromJSON(inputs.runner) }}
@@ -26,7 +35,6 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-      copilot-requests: write
     steps:
       - name: Get the app
         uses: actions/checkout@v6
@@ -38,7 +46,7 @@ jobs:
       - name: Get the factory
         uses: actions/checkout@v6
         with:
-          repository: kmz42/apps
+          repository: FreeDog-Software/apps
           ref: main
           persist-credentials: false
           path: factory
@@ -47,6 +55,7 @@ jobs:
         working-directory: app
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_TOKEN: ${{ secrets.copilot-token }}
           ISSUE: ${{ inputs.issue }}
           BUILDER_MODEL: ${{ inputs.builder-model }}
           REVIEWER_MODEL: ${{ inputs.reviewer-model }}
@@ -63,7 +72,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label needs-you --remove-label accepted,building
-          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@$GITHUB_REPOSITORY_OWNER This was cancelled or ran out of time. Nothing was merged. [Full log]($RUN_URL)
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@$FACTORY_OWNER This was cancelled or ran out of time. Nothing was merged. [Full log]($RUN_URL)
 
           To try again, add the \`accepted\` label."
       - name: Keep the screenshots
