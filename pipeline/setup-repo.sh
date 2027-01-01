@@ -6,7 +6,8 @@ repo=${1:?Usage: setup-repo.sh owner/repo}
 
 gh label create accepted --repo "$repo" --color 1A7F37 --description "Build this" --force
 gh label create building --repo "$repo" --color BF8700 --description "The factory is working on it" --force
-gh label create needs-you --repo "$repo" --color CF222E --description "The factory got stuck" --force
+gh label create needs-you --repo "$repo" --color CF222E --description "Waiting for a decision from you" --force
+gh label create polish --repo "$repo" --color 8250DF --description "Small things left for later" --force
 
 # Lets the pipeline open and merge its own pull requests.
 gh api --silent --method PUT "repos/$repo/actions/permissions/workflow" \

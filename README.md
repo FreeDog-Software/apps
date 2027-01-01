@@ -17,25 +17,37 @@ See the [brand guide](https://github.com/FreeDog-Software/.github) and [interfac
 1. An issue describes a feature or a bug.
 2. The owner adds the `accepted` label. Nothing runs before that.
 3. Copilot builds it on a Mac and runs the app's checks.
-4. A second model from a different company reviews the change. Problems go back to be fixed, up to four rounds.
-   Rare edge cases don't block it, and are listed on the issue instead.
+4. A second model from a different company reviews the change, and problems go back to be fixed. A few rounds of this is
+   normal.
 5. It merges and closes the issue.
 6. The owner decides when to release.
 
 Each app builds one issue at a time. A few apps can build at once on one Mac, taking turns in the simulator.
 
-## When something goes wrong
+## What happens without the owner
 
-- **Every step has a time limit,** so a hung build can't sit there forever.
-- **Breakdowns are retried,** up to three times: Copilot stopping with an error, GitHub not answering, a step running out
-  of time. Each try carries on from the last one's work.
-- **A watchdog on the Mac** checks every five minutes for builds that can't speak for themselves. It reruns ones that
-  died, requeues ones stuck in GitHub's queue, and restarts the runner if that has died.
-- **If that doesn't help, it tells the owner.** The issue gets the `needs-you` label and a comment that mentions them, so
-  it reaches their email and phone. The menu bar app shows a Mac notification too.
+Ordinary trouble is the factory's job, not the owner's:
 
-A change the reviewer still won't accept after four rounds isn't a breakdown, so it goes straight to the owner. Accepting
-an issue again always carries on from the saved work.
+- **Only serious problems hold up a merge:** something asked for is missing, or people would lose things, get stuck or see
+  something wrong. Small ones get one round of fixing. What's left goes on the app's `polish` issue, which waits until
+  the owner feels like accepting it.
+- **Going in circles:** the builder sees what every round found, so it can fix a cause instead of one example at a time.
+  Every four rounds the two models swap jobs, which brings fresh eyes.
+- **The app changed in the meantime:** the builder fits the two together.
+- **Breakdowns:** work is saved after every step. Each step has a time limit, and is tried again a few times. If that
+  doesn't help, the job ends, and a watchdog on the Mac runs it again after longer and longer waits, for most of a day. It
+  also catches builds that died with the Mac or got stuck in GitHub's queue.
+
+One comment on the issue shows how it's going. It's edited as things happen instead of sending an email each time.
+
+The issue gets `needs-you`, with a mention and a Mac notification, only when:
+
+- there's a decision only the owner can make,
+- something serious is left after 12 rounds with both models,
+- the factory kept breaking down for most of a day, or
+- the Copilot token needs renewing.
+
+Accepting it again carries on from the saved work.
 
 ## What's here
 

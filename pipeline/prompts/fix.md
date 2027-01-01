@@ -1,17 +1,30 @@
-You're finishing work on this request. Your earlier changes are in the working tree (`git diff HEAD`).
+You're finishing work on this request. The changes so far are already here: `git diff origin/{{main}}`.
 
 <request>
 {{request}}
 </request>
 
-They aren't ready yet:
+{{takeover}}
+This needs fixing now:
 
 <problem>
 {{problem}}
 </problem>
 
-Read `AGENTS.md`, find the cause of each problem and fix it. If a reviewer's point is wrong, leave the code as it is and
-add a short code comment only if the reason isn't obvious.
+Earlier rounds found these, and they were meant to be fixed:
 
-Run `scripts/verify` before you finish. Don't weaken or delete tests, or edit `scripts/verify`, to make checks pass.
-Don't edit anything under `.github/workflows`. Don't commit or push.
+<history>
+{{history}}
+</history>
+
+Read `AGENTS.md`. For each problem, find the cause before changing anything. If it's the same kind of mistake as an earlier
+one, fixing one example at a time isn't working. Fix what they have in common, even if that means doing part of this another
+way, and test the whole family of cases instead of only the ones listed.
+
+Fix the serious ones and the small ones, and keep it to that: every extra change is something new to get wrong.
+
+Run `scripts/verify` before you finish. If a check only fails some of the time, make it reliable. Don't weaken or delete
+tests, or edit `scripts/verify`, to make checks pass. Don't edit anything under `.github/workflows`. Don't commit or push.
+
+End by saying what you did about each problem, in a line each. The reviewer reads that. If you think a point is wrong, leave
+the code as it is and say why.

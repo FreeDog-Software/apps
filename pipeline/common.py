@@ -1,6 +1,7 @@
 """Shared by the pipelines: running Copilot safely, talking to GitHub, and reporting back on the issue."""
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import signal
@@ -8,6 +9,8 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from typing import Callable
 
 REPO = os.environ["GITHUB_REPOSITORY"]
@@ -42,7 +45,11 @@ isolated.update(
 
 
 class NeedsYou(Exception):
-    """Trying again won't help: only the owner can sort this out. Any other error counts as a breakdown, and is retried."""
+    """Only the owner can sort this out. Keep it rare: any other error is a breakdown, which the factory deals with itself."""
+
+
+class Later(RuntimeError):
+    """A breakdown that only a new job can fix, such as this job's login running out."""
 
 
 def say(text: str) -> None:
@@ -67,7 +74,7 @@ def keep_trying(action: Callable[[], str]) -> str:
             return action()
         except RuntimeError as error:
             if "HTTP 401" in str(error):
-                raise NeedsYou(f"GitHub didn't accept the login, and trying again won't change that.\n\n```\n{error}\n```")
+                raise Later(f"GitHub didn't accept the login. {error}")
             print(f"{error}\nTrying again in {wait} seconds.", flush=True)
             time.sleep(wait)
     return action()
@@ -120,8 +127,23 @@ def copilot(prompt: str, model: str, *permissions: str) -> str:
     ]
     code, text = watch(command, minutes=90, env={**isolated, "COPILOT_GITHUB_TOKEN": COPILOT_TOKEN}, hide=COPILOT_TOKEN)
     if code:
+        if not copilot_token_works():
+            raise NeedsYou(
+                "GitHub no longer accepts the Copilot token, so nothing can be built until it's renewed. "
+                f"[How to renew it]({SERVER}/{ORG}/factory#copilot)")
         raise RuntimeError(f"Copilot stopped with an error: {text.strip()[-1500:]}")
     return text
+
+
+def copilot_token_works() -> bool:
+    request = urllib.request.Request("https://api.github.com/user", headers={"Authorization": f"Bearer {COPILOT_TOKEN}"})
+    try:
+        urllib.request.urlopen(request, timeout=20).close()
+    except urllib.error.HTTPError as error:
+        return error.code != 401
+    except OSError:
+        pass  # Having no connection says nothing about the token.
+    return True
 
 
 def fill(template: pathlib.Path, **values: str) -> str:
@@ -131,35 +153,70 @@ def fill(template: pathlib.Path, **values: str) -> str:
     return text
 
 
-def attend_to_issue(started: str, work: Callable[[], None], saved: Callable[[], str] = lambda: "") -> int:
-    """Does the work while keeping the issue's labels and comments up to date."""
-    # A Mac left alone would sleep partway through. This stops when the pipeline does.
+def stay_awake() -> None:
+    """A Mac left alone would sleep partway through. This stops when the pipeline does."""
     subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+
+
+class Status:
+    """One comment on the issue that says how it's going. It's edited as things happen, so nobody gets a pile of emails."""
+
+    def __init__(self) -> None:
+        self.comment = ""
+        self.lines: list[str] = []
+
+    def begin(self, text: str) -> None:
+        link = f"[Follow along]({RUN_URL})"
+        self.lines = [f"{text} {link}", ""]
+        # A build that's run again keeps its address, so it carries on with the same comment.
+        for comment in json.loads(gh("issue", "view", ISSUE, "--json", "comments"))["comments"]:
+            if comment["author"]["login"] == "github-actions" and link in comment["body"]:
+                self.comment, self.lines = comment["url"].split("-")[-1], comment["body"].splitlines()
+        if not self.comment:
+            url = gh("issue", "comment", ISSUE, "--body-file", "-", stdin="\n".join(self.lines))
+            self.comment = url.split("-")[-1]
+
+    def add(self, text: str) -> None:
+        """Never stops the work: this is only for whoever is watching."""
+        self.lines.append(f"- {text}")
+        run("gh", "api", "--silent", "--method", "PATCH", f"repos/{REPO}/issues/comments/{self.comment}", "-F", "body=@-",
+            env={**isolated, "GH_TOKEN": TOKEN}, stdin="\n".join(self.lines), check=False)
+
+
+status = Status()
+
+
+def attend_to_issue(started: str, work: Callable[[], None], saved: Callable[[], str] = lambda: "") -> int:
+    """Does the work while keeping the issue's labels and comments up to date.
+
+    A breakdown is tried again here a few times. If that doesn't help, the job ends with the issue still accepted, and the
+    watchdog runs it again later, waiting longer each time. The owner only hears about it if that fails for most of a day.
+    """
+    stay_awake()
     gh("issue", "edit", ISSUE, "--add-label", "building", "--remove-label", "needs-you")
-    gh("issue", "comment", ISSUE, "--body", f"{started} [Follow along]({RUN_URL})")
+    status.begin(started)
     try:
         for number in range(1, TRIES + 1):
             try:
                 work()
                 return 0
-            except Exception as error:
+            except NeedsYou as error:
+                say(f"Needs the owner: {error}")
                 branch = saved()
-                say(f"Stopped on try {number}: {error}")
-                if isinstance(error, NeedsYou):
-                    reason = str(error)
-                elif number == TRIES:
-                    reason = f"Something in the factory broke {TRIES} times. The last time:\n\n```\n{error}\n```"
-                else:
-                    wait = number * 3
-                    say(f"Trying again in {wait} minutes")
-                    time.sleep(wait * 60)
-                    continue
                 gh("issue", "edit", ISSUE, "--add-label", "needs-you", "--remove-label", "accepted")
                 # The mention is what makes GitHub email the owner or notify their phone.
                 gh("issue", "comment", ISSUE, "--body-file", "-", stdin=(
-                    f"@{OWNER} I couldn't finish this.\n\n{reason}\n\n{branch}[Full log]({RUN_URL})\n\n"
-                    "To try again, comment with anything that would help, then add the `accepted` label."))
+                    f"@{OWNER} {error}\n\n{branch}[Full log]({RUN_URL})\n\n"
+                    "Reply here with anything that would help, then add the `accepted` label to carry on."))
                 return 1
+            except Exception as error:
+                say(f"Broke down on try {number}: {error}")
+                saved()
+                if isinstance(error, Later) or number == TRIES:
+                    reason = " ".join(str(error).replace("`", "'").split())[:300]
+                    status.add(f"Something in the factory broke. It will try again later by itself. `{reason}`")
+                    return 1
+                time.sleep(number * 3 * 60)
         return 1
     finally:
         gh_once("issue", "edit", ISSUE, "--remove-label", "building", check=False)

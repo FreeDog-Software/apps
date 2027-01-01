@@ -9,8 +9,8 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 from watchdog import ORG, Builders, Run, Runner, builders, decide, latest_run  # noqa: E402
 
 
-def run(status, conclusion="", attempt=1, lasted=5.0):
-    return Run(1, status, conclusion, attempt, lasted)
+def run(status, conclusion="", attempt=1, lasted=5.0, idle=0.0):
+    return Run(1, status, conclusion, attempt, lasted, idle)
 
 
 def action(run, labeled=0.0, relabeled=0, stuck=1, **on):
@@ -18,17 +18,21 @@ def action(run, labeled=0.0, relabeled=0, stuck=1, **on):
 
 
 class Decide(unittest.TestCase):
-    def test_a_build_that_died_is_run_again_twice_then_given_up(self):
+    def test_a_build_that_broke_down_is_run_again_after_longer_and_longer_waits(self):
         for conclusion in ("failure", "timed_out", "startup_failure"):
-            self.assertEqual(action(run("completed", conclusion, attempt=1)), "rerun")
-            self.assertEqual(action(run("completed", conclusion, attempt=2)), "rerun")
-            self.assertEqual(action(run("completed", conclusion, attempt=3)), "give up")
+            self.assertEqual(action(run("completed", conclusion, attempt=1)), "wait")
+            self.assertEqual(action(run("completed", conclusion, attempt=1, idle=5)), "rerun")
+            self.assertEqual(action(run("completed", conclusion, attempt=2, idle=29)), "wait")
+            self.assertEqual(action(run("completed", conclusion, attempt=2, idle=30)), "rerun")
+            self.assertEqual(action(run("completed", conclusion, attempt=6, idle=479)), "wait")
+            self.assertEqual(action(run("completed", conclusion, attempt=6, idle=480)), "rerun")
+            self.assertEqual(action(run("completed", conclusion, attempt=7)), "give up")
 
     def test_cancelling_on_purpose_is_respected(self):
         self.assertEqual(action(run("completed", "cancelled", lasted=40)), "wait")
 
     def test_a_build_github_dropped_after_a_day_in_the_queue_is_run_again(self):
-        self.assertEqual(action(run("completed", "cancelled", lasted=24 * 60)), "rerun")
+        self.assertEqual(action(run("completed", "cancelled", lasted=24 * 60, idle=5)), "rerun")
 
     def test_waiting_behind_another_build_is_normal(self):
         self.assertEqual(action(run("queued"), stuck=99, busy=True), "wait")
@@ -36,7 +40,7 @@ class Decide(unittest.TestCase):
     def test_stuck_in_the_queue_while_the_mac_is_free(self):
         self.assertEqual(action(run("queued"), stuck=5), "wait")
         self.assertEqual(action(run("queued"), stuck=6), "requeue")
-        self.assertEqual(action(run("queued", attempt=3), stuck=6), "warn")
+        self.assertEqual(action(run("queued", attempt=7), stuck=6), "warn")
 
     def test_a_lost_connection_restarts_the_runner_once_then_warns(self):
         seen = [action(run("queued"), stuck=n, online=False) for n in range(1, 7)]

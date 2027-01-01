@@ -30,7 +30,8 @@ env:
 jobs:
   build:
     runs-on: ${{ fromJSON(inputs.runner) }}
-    timeout-minutes: 360
+    # The pipeline stops in time by itself, saves its work, and carries on in a new job.
+    timeout-minutes: 1200
     permissions:
       contents: write
       issues: write
@@ -60,10 +61,11 @@ jobs:
           BUILDER_MODEL: ${{ inputs.builder-model }}
           REVIEWER_MODEL: ${{ inputs.reviewer-model }}
           MAIN_BRANCH: ${{ github.event.repository.default_branch }}
+          # GitHub's own machines allow six hours.
+          MAX_HOURS: ${{ runner.environment == 'github-hosted' && '3' || '15' }}
           DERIVED_DATA: ${{ runner.temp }}/derived-data
         run: python3 -u ../factory/pipeline/pipeline.py
-      # The pipeline explains its own failures. This is for a build that was cancelled or ran out of time. If the Mac died
-      # or setup failed, the watchdog on the Mac notices and runs it again.
+      # Only for a build that someone cancelled. After a breakdown, the watchdog on the Mac runs it again.
       - name: Say so if it was cut off
         if: cancelled()
         env:
@@ -72,9 +74,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label needs-you --remove-label accepted,building
-          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@$FACTORY_OWNER This was cancelled or ran out of time. Nothing was merged. [Full log]($RUN_URL)
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "@$FACTORY_OWNER This was cancelled. Nothing was merged. [Full log]($RUN_URL)
 
-          To try again, add the \`accepted\` label."
+          To carry on, add the \`accepted\` label."
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v6
