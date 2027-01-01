@@ -29,7 +29,7 @@ targets:
     info:
       path: build/generated/App-Info.plist
       properties:
-        CFBundleDisplayName: "{{name}}"
+        CFBundleDisplayName: "{{task}}"
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
