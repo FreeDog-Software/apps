@@ -84,7 +84,7 @@ class Loop(unittest.TestCase):
         self.git("commit", "--quiet", "--message", "Meanwhile", at=other)
         self.git("push", "--quiet", "origin", "HEAD:main", at=other)
 
-    def copilot(self, prompt, model, *permissions):
+    def copilot(self, prompt, model, *permissions, minutes=90):
         if "--allow-all-tools" in permissions:
             self.calls.append((model, "build", prompt))
             return self.build(prompt) or "Did it."
@@ -225,7 +225,7 @@ class Loop(unittest.TestCase):
     def test_a_breakdown_carries_on_without_building_again(self):
         original, left = self.copilot, [1]
 
-        def flaky(prompt, model, *permissions):
+        def flaky(prompt, model, *permissions, minutes=90):
             if "--allow-all-tools" not in permissions and left:
                 left.pop()
                 raise RuntimeError("Copilot stopped with an error")
@@ -238,7 +238,7 @@ class Loop(unittest.TestCase):
         self.reviews = [found(serious=["first finding"])]
         original = self.copilot
 
-        def broken(prompt, model, *permissions):
+        def broken(prompt, model, *permissions, minutes=90):
             if "first finding" in prompt:
                 raise RuntimeError("Copilot is down")
             return original(prompt, model, *permissions)
