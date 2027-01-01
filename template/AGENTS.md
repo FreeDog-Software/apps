@@ -36,7 +36,8 @@ Read `docs/design.md` before changing behaviour. It says how the app works and w
   Keep system colors for status, errors and destructive actions. Never communicate state through color alone.
 - Prefer native lists and controls, rounded system titles, standard body text, 16 pt page margins and tap targets at
   least 44 pt across. Check contrast in light and dark modes, Dynamic Type and VoiceOver.
-- Use a short task name on the Home Screen and "FreeDog + task name" for the store. If there's an About screen,
+- The app is called "Freedog <task>" in the store, the docs and any About screen. Longer names get cut off on the
+  Home Screen, so that shows only the task. If there's an About screen,
   credit [FreeDog Software](https://github.com/FreeDog-Software/.github) once there. Don't add a splash screen,
   put the mascot in toolbars or use dog puns in controls.
 
