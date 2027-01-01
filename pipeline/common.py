@@ -119,13 +119,13 @@ def watch(command: list[str], minutes: int, env: dict, hide: str | None = None) 
     return code, "".join(lines)
 
 
-def copilot(prompt: str, model: str, *permissions: str) -> str:
+def copilot(prompt: str, model: str, *permissions: str, minutes: int = 90) -> str:
     """Runs Copilot, shows its output in the log, and returns it."""
     command = [
         "npx", "--yes", "@github/copilot@latest", "-p", prompt, "--model", model, "--silent", "--no-ask-user",
         "--no-auto-update", "--max-ai-credits", CREDITS, *permissions, "--secret-env-vars", "COPILOT_GITHUB_TOKEN",
     ]
-    code, text = watch(command, minutes=90, env={**isolated, "COPILOT_GITHUB_TOKEN": COPILOT_TOKEN}, hide=COPILOT_TOKEN)
+    code, text = watch(command, minutes=minutes, env={**isolated, "COPILOT_GITHUB_TOKEN": COPILOT_TOKEN}, hide=COPILOT_TOKEN)
     if code:
         if not copilot_token_works():
             raise NeedsYou(

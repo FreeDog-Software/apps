@@ -337,7 +337,8 @@ def build() -> None:
         if clashes:
             earlier += f"\n{clash_problem(clashes)}\n"
         said = copilot(
-            fill(PROMPTS / "build.md", request=request, earlier_work=earlier), MODELS[0], "--allow-all-tools")
+            fill(PROMPTS / "build.md", request=request, earlier_work=earlier), MODELS[0], "--allow-all-tools",
+            minutes=180)  # The first version of a big app takes a while.
         if not changed_files():
             nothing_changed(said)
             return
