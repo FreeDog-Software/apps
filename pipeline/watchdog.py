@@ -2,7 +2,7 @@
 
 Runs on the Mac every five minutes, set up by install-watchdog.sh. It looks at every accepted issue in the organization:
 
-- the build broke before it could report back    -> run it again, up to three times in all
+- the build broke down, or died with the Mac     -> run it again, waiting longer each time, for most of a day
 - it's stuck in GitHub's queue with a free Mac  -> queue it again
 - GitHub never noticed the label                -> add the label again
 - a runner on this Mac has died                -> start it again
@@ -28,6 +28,9 @@ FOLDER = HOME / "Library" / "Application Support" / "ios-factory"
 RUNNERS = HOME / "actions-runner"
 ORG = "FreeDog-Software"
 TRIES = 3
+# Minutes to wait before running a broken build again. Outages can last hours, so this covers about 15 of them.
+# The first is long enough for GitHub's search to notice that an issue isn't accepted any more.
+WAITS = (5, 30, 60, 120, 240, 480)
 NEVER_NOTICED = 10  # minutes
 # Counted in checks, not minutes, so time the Mac spends asleep doesn't count as being stuck.
 STUCK_CHECKS = 6
@@ -43,6 +46,7 @@ class Run:
     conclusion: str
     attempt: int
     lasted: float  # minutes from being queued to its last change
+    idle: float = 0  # minutes since its last change
 
 
 @dataclass
@@ -110,16 +114,18 @@ def decide(run: Run | None, on: Builders, labeled: float, relabeled: int = 0, st
             return "wait", ""
         if stuck < STUCK_CHECKS:
             return "wait", ""
-        if run.attempt < TRIES:
+        if run.attempt <= len(WAITS):
             return "requeue", "It was stuck in GitHub's queue."
         return "warn", "GitHub isn't handing out builds. This one will start by itself once GitHub recovers."
     if run.status != "completed" or run.conclusion == "success":
         return "wait", ""
     if run.conclusion == "cancelled" and run.lasted < GAVE_UP_QUEUING:
         return "wait", ""  # Someone cancelled it on purpose.
-    if run.attempt < TRIES:
-        return "rerun", "The build was cut off."
-    return "give up", f"The build was cut off {TRIES} times, before it could say why."
+    if run.attempt > len(WAITS):
+        return "give up", f"The factory broke down {run.attempt} times while building this, over most of a day."
+    if run.idle < WAITS[run.attempt - 1]:
+        return "wait", ""
+    return "rerun", "The build broke down."
 
 
 # MARK: Talking to GitHub and the Mac
@@ -173,8 +179,9 @@ def latest_run(number: int, runs: list[dict], labeled: float) -> Run | None:
     """The newest run for this issue since it was last accepted. Older ones belong to an earlier try."""
     for found in runs:
         if re.match(rf"#{number}\b", found["displayTitle"]) and minutes_since(found["createdAt"]) < labeled + 1:
-            lasted = minutes_since(found["startedAt"] or found["createdAt"]) - minutes_since(found["updatedAt"])
-            return Run(found["databaseId"], found["status"], found["conclusion"], found["attempt"], lasted)
+            idle = minutes_since(found["updatedAt"])
+            lasted = minutes_since(found["startedAt"] or found["createdAt"]) - idle
+            return Run(found["databaseId"], found["status"], found["conclusion"], found["attempt"], lasted, idle)
     return None
 
 

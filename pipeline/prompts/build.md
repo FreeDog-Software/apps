@@ -15,3 +15,12 @@ Read `AGENTS.md` first, then `docs/design.md`, then the code you're about to cha
 - Run `scripts/verify` and fix what it reports. If the change is visible, look at the screenshots in `build/screenshots`.
 - Don't weaken or delete tests, or edit `scripts/verify`, to make checks pass.
 - Don't edit anything under `.github/workflows`. Don't commit or push. Leave your changes in the working tree.
+
+Then read your own change once, as a strict reviewer would: what happens when something fails, when it's done twice, or
+when the input is odd? If one case goes wrong, look for the others like it, and fix what they have in common.
+
+There are two cases where you change nothing, and end with one line that says why:
+
+- `ALREADY DONE: ...` if the app already does all of this.
+- `QUESTION: ...` if you can't go on without a decision only the owner can make. This stops everything until they answer,
+  so only use it when guessing wrong would do harm. Otherwise pick the sensible option and carry on.
