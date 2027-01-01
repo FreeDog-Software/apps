@@ -197,13 +197,12 @@ def crew(rounds: int) -> tuple[str, str]:
 def review(request: str, reviewed: str | None, reply: str) -> Verdict:
     """`reviewed` is the commit the last review saw, if it was in this job. `reply` is what the builder said about it."""
     say(f"Review {progress.rounds + 1}")
-    if progress.history:
-        # After a breakdown, what the last review found may not have been fixed yet.
-        focus = fill(
-            PROMPTS / "review-again.md", since=reviewed or base(), history="\n\n".join(progress.history),
-            reply=reply[-3000:] or "Nothing.")
+    history = "\n\n".join(progress.history) or "Nothing."
+    if reviewed:
+        focus = fill(PROMPTS / "review-again.md", since=reviewed, history=history, reply=reply[-3000:] or "Nothing.")
     else:
-        focus = (PROMPTS / "review-first.md").read_text()
+        # Every job starts with a thorough one. A lot may have changed since a review in an earlier job.
+        focus = fill(PROMPTS / "review-first.md", history=history)
     prompt = fill(
         PROMPTS / "review.md", request=request, base=base(), focus=focus, known=known_leftovers() or "Nothing yet.")
     # It occasionally forgets the verdict line, so ask once more before treating that as a breakdown.

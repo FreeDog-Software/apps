@@ -156,6 +156,14 @@ class Loop(unittest.TestCase):
         self.assertEqual([m for m, job, _ in self.calls if job == "review"], ["second"] * 4 + ["first"] * 3)
         self.assertIn("taking over", self.calls[8][2])
 
+    def test_later_reviews_look_at_what_changed(self):
+        self.reviews = [found(serious=["a"])]
+        self.go()
+        first, second = [prompt for _, job, prompt in self.calls if job == "review"]
+        self.assertIn("Be thorough", first)
+        self.assertNotIn("Be thorough", second)
+        self.assertIn("Did it.", second)
+
     def test_the_builder_sees_what_every_round_found(self):
         self.reviews = [found(serious=["lost the word on"]), found(serious=["lost it again"])]
         self.go()
@@ -249,6 +257,7 @@ class Loop(unittest.TestCase):
         self.assertEqual(self.builders(), [])
         self.assertEqual(pipeline.progress.rounds, 1)
         self.assertIn("first finding", self.calls[0][2])
+        self.assertIn("Be thorough", self.calls[0][2])
         self.assertIn("new.txt", self.merged)
 
     # When the owner is needed
