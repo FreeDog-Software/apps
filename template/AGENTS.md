@@ -19,7 +19,7 @@ Read `docs/design.md` before changing behaviour. It says how the app works and w
 |---|---|
 | `Core/` | Rules and logic, with tests. No interface code |
 | `App/` | The interface. As little logic as possible |
-| `UITests/` | The main flows, with a screenshot of each screen |
+| `UITests/` | The main flows, with a screenshot of each screen. `ReadmeScreens.swift` takes the README's pictures |
 | `Widgets/`, `Shared/` | Only if the app has widgets: the widgets, and code used by both |
 | `brand/` | The app's `icon.json` recipe, the shared Bichon and the Icon Studio 1.1 palette and symbols |
 | `scripts/make-icon.swift` | Rebuilds the icon and adaptive `AccentColor` from the recipe |
@@ -51,6 +51,18 @@ Apps on the same Mac take turns in the simulator, so it can sit for a while befo
 
 The simulator has no camera, microphone input worth testing, or other real sensors. Put anything that needs them behind a
 small protocol, and give the UI tests a sample to use instead, such as a bundled photo in debug builds.
+
+## README pictures
+
+`UITests/ReadmeScreens.swift` takes three or four pictures, in light and dark, and the README shows them side by side. They
+should tell a stranger what the app is for:
+
+- One main feature in each, in the order people use them. Start with the screen the app opens to.
+- Fill the app with believable, made-up content. No empty screens, alerts, keyboards, real people or other companies' art.
+- Describe them in order in the README's `alt` text, and in one short line under the pictures.
+
+Update the tests, `alt` text and line when a main screen changes or there's a better one to show. `scripts/readme-screens`
+makes `docs/screens-light.png` and `docs/screens-dark.png` from the last `scripts/verify`. The factory runs it before merging.
 
 ## Code
 

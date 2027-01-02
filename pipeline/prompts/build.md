@@ -13,6 +13,8 @@ Read `AGENTS.md` first, then `docs/design.md`, then the code you're about to cha
 - Put rules and logic where they can be tested without the interface. Add tests for new behaviour.
 - If behaviour changes, update `docs/design.md` to match.
 - Run `scripts/verify` and fix what it reports. If the change is visible, look at the screenshots in `build/screenshots`.
+- If there's a `UITests/ReadmeScreens.swift`, keep it and the README showing the app's main features, as `AGENTS.md` says.
+  Run `scripts/readme-screens` after the checks, and look at the pictures it puts in `docs`.
 - Don't weaken or delete tests, or edit `scripts/verify`, to make checks pass.
 - Don't edit anything under `.github/workflows`. Don't commit or push. Leave your changes in the working tree.
 

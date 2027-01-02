@@ -7,6 +7,11 @@
 
 {{tagline}}
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens-dark.png">
+  <img src="docs/screens-light.png" alt="Screens from the app. Its first build adds them.">
+</picture>
+
 A [FreeDog Software](https://github.com/FreeDog-Software) app. Free, with no ads, subscriptions, accounts or tracking.
 
 - [How the app behaves, and why](docs/design.md)
@@ -23,7 +28,8 @@ Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
 xcodegen && open App.xcodeproj
-scripts/verify   # every check, with screenshots in build/screenshots
+scripts/verify           # every check, with screenshots in build/screenshots
+scripts/readme-screens   # put the latest ones in the pictures above
 ```
 
 ## Icon and accent

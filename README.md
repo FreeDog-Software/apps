@@ -19,7 +19,7 @@ See the [brand guide](https://github.com/FreeDog-Software/.github) and [interfac
 3. Copilot builds it on a Mac and runs the app's checks.
 4. A second model from a different company reviews the change, and problems go back to be fixed. A few rounds of this is
    normal.
-5. It merges and closes the issue.
+5. The screenshots in the app's README are updated, and it merges and closes the issue.
 6. The owner decides when to release.
 
 Each app builds one issue at a time. A few apps can build at once on one Mac, taking turns in the simulator.

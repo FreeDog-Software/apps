@@ -10,7 +10,7 @@ keep = set()
 for test in json.loads(manifest.read_text()):
     for item in test["attachments"]:
         source = folder / item["exportedFileName"]
-        match = re.match(r"(\d+-[a-z-]+)", item["suggestedHumanReadableName"])
+        match = re.match(r"((?:readme-)?\d+-[a-z-]+)", item["suggestedHumanReadableName"])
         if match and source.suffix == ".png" and source.exists():
             keep.add(source.rename(folder / f"{match.group(1).rstrip('-')}.png").name)
 for file in folder.iterdir():
