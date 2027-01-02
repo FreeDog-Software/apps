@@ -36,9 +36,11 @@ Read `docs/design.md` before changing behaviour. It says how the app works and w
   Keep system colors for status, errors and destructive actions. Never communicate state through color alone.
 - Prefer native lists and controls, rounded system titles, standard body text, 16 pt page margins and tap targets at
   least 44 pt across. Check contrast in light and dark modes, Dynamic Type and VoiceOver.
-- The app is called "Freedog <task>" in the store, the docs and any About screen. Longer names get cut off on the
-  Home Screen, so that shows only the task. If there's an About screen,
-  credit [FreeDog Software](https://github.com/FreeDog-Software/.github) once there. Don't add a splash screen,
+- The app has two names. The full one, "FreeDog <task>", is for the App Store, the README, the docs and any About
+  screen. The Home Screen label (`CFBundleDisplayName`, the same in every extension) is 10 to 12 characters, such as
+  "PDF Scanner". It starts with "FD" only if it would be mistaken for a built-in or generic app, such as "FD Reminders".
+  Text that sends people to the app or its permissions uses the label. Never "Plus" or "Pro". If there's an About
+  screen, credit [FreeDog Software](https://github.com/FreeDog-Software/.github) once there. Don't add a splash screen,
   put the mascot in toolbars or use dog puns in controls.
 
 ## Checks

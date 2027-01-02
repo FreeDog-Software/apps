@@ -74,8 +74,9 @@ on GitHub's Macs instead, without any change.
 ## Adding an app
 
 The private `factory` repo does this from an issue. By hand, copy the contents of `template/` into a new repo and fill
-in the placeholders in `project.yml` and `README.md`. The name is "Freedog <task>", and the task goes on the Home Screen. In `docs/design.md`, record the app's job, one symbol for that
-job and a field color that distinguishes it from its siblings. Use the exact names in
+in the placeholders in `project.yml` and `README.md`. `{{name}}` is the full name, such as FreeDog PDF Scanner, and
+`{{label}}` is the Home Screen label, such as PDF Scanner. In `docs/design.md`, record the app's job, one symbol for
+that job and a field color that distinguishes it from its siblings. Use the exact names in
 [`brand/FreeDog.json`](template/brand/FreeDog.json) (32 symbols, 12 colors).
 
 From the new project root on a Mac, choose the app's pair instead of shipping the starter's Check / Clover example:
