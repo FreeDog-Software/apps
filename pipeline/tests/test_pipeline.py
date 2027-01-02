@@ -40,6 +40,7 @@ class Loop(unittest.TestCase):
 
         self.reviews = []         # What each review finds, in order. After that, nothing.
         self.checks = []          # Whether each run of the checks passes, in order. After that, yes.
+        self.pictures_work = True
         self.build = lambda prompt: self.write("new.txt", "built\n")
         self.calls = []           # (model, "build" or "review", prompt)
         self.issues = []          # Open `polish` issues.
@@ -92,6 +93,9 @@ class Loop(unittest.TestCase):
         return "VERDICT: " + json.dumps(self.reviews.pop(0) if self.reviews else CLEAN)
 
     def watch(self, command, minutes, env, hide=None):
+        if command == ["scripts/readme-screens"]:
+            self.write("docs/screens-light.png", "new picture\n")
+            return (0, "") if self.pictures_work else (1, "")
         return (0, "") if not self.checks or self.checks.pop(0) else (1, "testSomething failed")
 
     def gh_once(self, *args, stdin=None, check=True):
@@ -193,6 +197,28 @@ class Loop(unittest.TestCase):
         self.assertEqual(self.go(), 0)
         self.assertIn("new.txt", self.merged)
         self.assertNotIn("yml", self.merged)
+
+    # The README's pictures
+
+    def test_the_readme_gets_the_latest_pictures(self):
+        self.write("scripts/readme-screens", "")
+        self.commit_to_main("Script")
+        self.assertEqual(self.go(), 0)
+        self.assertIn("docs/screens-light.png", self.merged)
+
+    def test_an_app_without_the_script_merges_as_before(self):
+        self.assertEqual(self.go(), 0)
+        self.assertNotIn("docs/", self.merged)
+
+    def test_pictures_that_fail_dont_stop_the_merge_or_replace_the_old_ones(self):
+        self.write("scripts/readme-screens", "")
+        self.write("docs/screens-light.png", "old picture\n")
+        self.commit_to_main("Script")
+        self.pictures_work = False
+        self.assertEqual(self.go(), 0)
+        self.assertIn("new.txt", self.merged)
+        self.assertNotIn("docs/", self.merged)
+        self.assertEqual(self.git("show", "HEAD:docs/screens-light.png"), "old picture")
 
     # When the app changes in the meantime
 

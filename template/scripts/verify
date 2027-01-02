@@ -23,6 +23,12 @@ if [ -z "$device" ]; then
   device=$(xcrun simctl create "$name" "$type" "$runtime")
 fi
 
+# The time and full bars Apple uses in its own pictures, for the README.
+xcrun simctl bootstatus "$device" -b >/dev/null
+xcrun simctl status_bar "$device" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularMode active \
+  --cellularBars 4 --batteryState discharging --batteryLevel 100
+trap 'xcrun simctl status_bar "$device" clear; xcrun simctl ui "$device" appearance light' EXIT
+
 rm -rf build/tests.xcresult build/screenshots
 # The time limit stops a hung test from holding up every other app.
 perl -e 'alarm shift; exec @ARGV' 2700 xcodebuild test -quiet \
@@ -35,4 +41,8 @@ perl -e 'alarm shift; exec @ARGV' 2700 xcodebuild test -quiet \
 
 xcrun xcresulttool export attachments --path build/tests.xcresult --output-path build/screenshots >/dev/null
 python3 scripts/name-screenshots.py build/screenshots
+for look in light dark; do
+  compgen -G "build/screenshots/readme-*-$look.png" >/dev/null \
+    || { echo "UITests/ReadmeScreens.swift took no $look pictures for the README."; exit 1; }
+done
 echo "== All checks passed"

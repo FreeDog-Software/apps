@@ -1,0 +1,8 @@
+#!/bin/bash
+# Makes the README's pictures, docs/screens-light.png and docs/screens-dark.png, from the last scripts/verify.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p docs
+for look in light dark; do
+  swift scripts/join-screens.swift "docs/screens-$look.png" build/screenshots/readme-*-"$look".png
+done

@@ -254,7 +254,25 @@ def open_pull_request(title: str, body: str) -> str:
     return keep_trying(once)
 
 
+def update_pictures() -> None:
+    """Puts the latest screenshots in the README. Never stops a merge: the README keeps the pictures it had."""
+    if not pathlib.Path("scripts/readme-screens").exists():
+        return  # An app from before there were any.
+    say("Updating the README's pictures")
+    try:
+        code, _ = watch(["scripts/readme-screens"], minutes=60, env=isolated)
+    except RuntimeError as error:
+        print(error, flush=True)
+        code = 1
+    if code:
+        print("Couldn't update them, so they stay as they were.", flush=True)
+        git("restore", "--", ".")
+    else:
+        git("add", "--all", "--", "docs")
+
+
 def publish(title: str, verdict: Verdict) -> None:
+    update_pictures()
     say("Merging")
     body = f"{verdict.summary}\n\nCloses #{ISSUE}\n\n[Checks, screenshots and full log]({RUN_URL})"
     message = f"{title}\n\n{verdict.summary}\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
